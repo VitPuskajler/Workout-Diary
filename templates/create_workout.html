@@ -237,20 +237,7 @@
     .wd-range-chip .wd-range-unit { font-weight: 400; opacity: .8; }
     .wd-range-chip:active { transform: scale(.96); }
 
-    /* #wd_range: the presets as big tappable rows, then "Custom". */
-    .wd-range-list { display: flex; flex-direction: column; gap: .4rem; }
-    .wd-range-option {
-      display: flex; align-items: center; justify-content: space-between; gap: .75rem;
-      width: 100%; padding: .55rem .8rem; text-align: left;
-      border: 1px solid var(--bs-border-color); border-radius: .6rem; background: var(--bs-body-bg);
-    }
-    .wd-range-option strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; min-width: 3.6rem; }
-    .wd-range-option span { flex: 1; color: var(--bs-secondary-color); font-size: .9rem; }
-    .wd-range-option small { color: var(--bs-success); font-weight: 600; }
-    .wd-range-option.active {
-      border-color: var(--bs-success); background: var(--bs-success-bg-subtle);
-      box-shadow: 0 0 0 1px var(--bs-success);
-    }
+    /* #wd_range: a dropdown of presets, "Custom" shows its own two numbers. */
     .wd-range-custom { display: none; align-items: center; justify-content: center; gap: .5rem; margin-top: .6rem; }
     .wd-range-custom.show { display: flex; }
     .wd-range-custom input { width: 5rem; text-align: center; font-size: 1.1rem; }
@@ -1677,19 +1664,15 @@
         </div>
         <div class="modal-body pt-2">
           <p class="small text-secondary mb-2">{{ _("How many reps you aim for in each set. When you reach the top of the range, it is time to add weight.") }}</p>
-          <div class="wd-range-list" role="radiogroup" aria-labelledby="wd_range_title">
-            {% for lo, hi, label in [(3, 5, _("Strength")), (5, 8, _("Strength and size")),
-                                     (6, 12, _("Golden era")), (8, 12, _("Hypertrophy")),
-                                     (12, 15, _("Pump")), (15, 20, _("Endurance"))] %}
-            <button type="button" class="wd-range-option" role="radio" data-min="{{ lo }}" data-max="{{ hi }}">
-              <strong>{{ lo }}–{{ hi }}</strong><span>{{ label }}</span>
-              {% if lo == 6 and hi == 12 %}<small>{{ _("default") }}</small>{% endif %}
-            </button>
+          <div class="mb-2" id="wd_range_now"></div>
+          <label for="wd_range_select" class="visually-hidden">{{ _("Rep range") }}</label>
+          <select class="form-select form-select-lg" id="wd_range_select">
+            <option value="" disabled>{{ _("Choose a range") }}</option>
+            {% for lo, hi in [(1, 3), (3, 5), (5, 8), (8, 12)] %}
+            <option value="{{ lo }}-{{ hi }}">{{ lo }}–{{ hi }}</option>
             {% endfor %}
-            <button type="button" class="wd-range-option" role="radio" data-custom>
-              <strong>…</strong><span>{{ _("Custom") }}</span>
-            </button>
-          </div>
+            <option value="custom">{{ _("Custom") }}…</option>
+          </select>
           <div class="wd-range-custom" id="wd_range_custom">
             <input type="number" inputmode="numeric" min="1" max="100" class="form-control" id="wd_range_min" aria-label="{{ _("From") }}" placeholder="{{ _("From") }}">
             <span>–</span>
@@ -2116,19 +2099,24 @@
   <!-- waiting overlay -->
   <script src="{{ url_for('static', filename='js/loader.js') }}"></script>
   <script>
-    // Rep range pop-up (#wd_range): tap a row's pill, pick a preset or
-    // "Custom", Apply writes rmin_/rmax_ and the pill; Save saves the plan.
+    // Rep range pop-up (#wd_range): tap a row's pill, pick a range from the
+    // dropdown or "Custom" (two numbers); Apply writes rmin_/rmax_ and the
+    // pill, and Save saves the plan. Untouched, a row keeps 6-12.
     (function () {
       const modalEl = document.getElementById("wd_range");
       if (!modalEl || !window.bootstrap) return;
       const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-      const options = Array.from(modalEl.querySelectorAll(".wd-range-option"));
+      const select = document.getElementById("wd_range_select");
       const custom = document.getElementById("wd_range_custom");
       const minField = document.getElementById("wd_range_min");
       const maxField = document.getElementById("wd_range_max");
       const error = document.getElementById("wd_range_error");
       const forLabel = document.getElementById("wd_range_for");
+      const now = document.getElementById("wd_range_now");
       const MSG_BAD = {{ _("Enter two whole numbers from 1 to 100, the first not bigger than the second.")|tojson }};
+      const MSG_PICK = {{ _("Choose a range")|tojson }};
+      const NOW = {{ _("Now")|tojson }};
+      const DEFAULT = {{ _("default")|tojson }};
       let chip = null;
 
       function fields(c) {
@@ -2138,22 +2126,13 @@
           ? [document.getElementById("new_rmin_" + key.slice(4)), document.getElementById("new_rmax_" + key.slice(4))]
           : [form.querySelector('[name="rmin_' + key + '"]'), form.querySelector('[name="rmax_' + key + '"]')];
       }
-      function pick(option) {
-        options.forEach(function (o) {
-          o.classList.toggle("active", o === option);
-          o.setAttribute("aria-checked", o === option ? "true" : "false");
-        });
-        const isCustom = option && option.hasAttribute("data-custom");
-        custom.classList.toggle("show", !!isCustom);
+      function showCustom() {
+        custom.classList.toggle("show", select.value === "custom");
         error.textContent = "";
-        if (isCustom) setTimeout(function () { minField.focus(); }, 50);
       }
-      options.forEach(function (o) {
-        o.addEventListener("click", function () {
-          pick(o);
-          // A preset is the whole choice: apply it straight away.
-          if (!o.hasAttribute("data-custom")) apply(Number(o.dataset.min), Number(o.dataset.max));
-        });
+      select.addEventListener("change", function () {
+        showCustom();
+        if (select.value === "custom") setTimeout(function () { minField.focus(); }, 50);
       });
 
       document.addEventListener("click", function (e) {
@@ -2164,9 +2143,12 @@
         const name = c.dataset.wdRangeFor
           || (c.closest("td").querySelector(".wd-ex-name") || {}).textContent || "";
         forLabel.textContent = name.trim();
+        now.textContent = NOW + ": " + lo + "–" + hi + (lo === 6 && hi === 12 ? " (" + DEFAULT + ")" : "");
         minField.value = lo; maxField.value = hi;
-        pick(options.find(function (o) { return Number(o.dataset.min) === lo && Number(o.dataset.max) === hi; })
-             || options[options.length - 1]);
+        const preset = lo + "-" + hi;
+        select.value = Array.from(select.options).some(function (o) { return o.value === preset; }) ? preset
+          : (lo === 6 && hi === 12 ? "" : "custom");
+        showCustom();
         modal.show();
       });
 
@@ -2183,12 +2165,10 @@
         modal.hide();
       }
       document.getElementById("wd_range_apply").addEventListener("click", function () {
-        const active = options.find(function (o) { return o.classList.contains("active"); });
-        if (active && !active.hasAttribute("data-custom")) {
-          apply(Number(active.dataset.min), Number(active.dataset.max));
-        } else {
-          apply(Number(minField.value), Number(maxField.value));
-        }
+        if (!select.value) { error.textContent = MSG_PICK; return; }
+        if (select.value === "custom") { apply(Number(minField.value), Number(maxField.value)); return; }
+        const parts = select.value.split("-").map(Number);
+        apply(parts[0], parts[1]);
       });
       [minField, maxField].forEach(function (f) {
         f.addEventListener("keydown", function (e) {

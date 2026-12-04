@@ -622,14 +622,10 @@
   "Save note": "Uložit poznámku",
   "No set logged today to put the note on.": "Dnes není zapsaná žádná série, ke které by šla poznámka dát.",
   "Apply": "Použít",
-  "Endurance": "Vytrvalost",
   "Enter two whole numbers from 1 to 100, the first not bigger than the second.": "Zadej dvě celá čísla od 1 do 100, první ne větší než druhé.",
-  "Golden era": "Zlatá klasika",
   "How many reps you aim for in each set. When you reach the top of the range, it is time to add weight.": "Kolik opakování chceš v každé sérii. Když dáš vršek rozsahu, je čas přidat váhu.",
-  "Hypertrophy": "Hypertrofie",
-  "Pump": "Pump",
   "Rep range": "Rozsah opakování",
-  "Strength": "Síla",
-  "Strength and size": "Síla a objem",
-  "default": "výchozí"
+  "default": "výchozí",
+  "Choose a range": "Vyber rozsah",
+  "Now": "Teď"
 }
