@@ -1300,30 +1300,21 @@ class WorkoutManagement:
             submitted_data["kg"] = ""
             submitted_data["unit"] = "kg"
 
-        # The recommended set (recommend_next_set) is what the empty Kg and
-        # Reps fields show: Confirm with them empty logs it, a typed number
-        # replaces its half. Not when the form only edits logged sets, not
-        # with the band picked (the block above made it "band"), and only in the unit it was worked out in
-        # (converted between kg and lbs, never into "other").
-        if submitted_data.get("rec_reps") and not self.edits_to_logged_sets(submitted_data) \
-                and "band" not in submitted_data:
-            submitted_data = dict(submitted_data)
-            rec_unit = submitted_data.get("rec_unit") or "kg"
-            unit_now = submitted_data.get("unit") or "kg"
-            if not str(submitted_data.get("reps") or "").strip():
-                submitted_data["reps"] = submitted_data.get("rec_reps")
-            if not str(submitted_data.get("kg") or "").strip():
+        # The recommended set (recommend_next_set) sits in Kg / Reps already.
+        # A Confirm that edits logged sets (a number typed over one, a changed
+        # note) and leaves that recommendation untouched saves the edits only -
+        # it must not log the recommendation as well.
+        if submitted_data.get("rec_reps") and self.edits_to_logged_sets(submitted_data):
+            def same(a, b):
                 try:
-                    rec_weight = float(submitted_data.get("rec_kg") or 0)
-                except ValueError:
-                    rec_weight = 0.0
-                if unit_now != rec_unit:
-                    if {unit_now, rec_unit} == {"kg", "lbs"}:
-                        rec_weight = round(kg_to_lbs(rec_weight) if unit_now == "lbs" else lbs_to_kg(rec_weight), 1)
-                    else:
-                        rec_weight = None
-                if rec_weight is not None:
-                    submitted_data["kg"] = str(rec_weight)
+                    return abs(float(str(a).replace(",", ".")) - float(b)) < 0.05
+                except (TypeError, ValueError):
+                    return False
+            untouched_weight = not str(submitted_data.get("kg") or "").strip() or same(submitted_data.get("kg"), submitted_data.get("rec_kg")) \
+                or submitted_data.get("unit") != submitted_data.get("rec_unit")
+            if untouched_weight and same(submitted_data.get("reps"), submitted_data.get("rec_reps")) \
+                    and not str(submitted_data.get("rpe") or "").strip() and not str(submitted_data.get("notes") or "").strip():
+                return None
 
         # training_session.html's Confirm button is also how you save edits
         # to already-logged sets and apply checked deletions - the "current

@@ -372,23 +372,6 @@
             .table-responsive th { width: 25%; }
             /* A set done with a band: the band's kg in the Kg column,
                in the band's colour so it is not read as a weight. */
-            /* The recommended set's line under the new-set row. */
-            .wd-rec-row > td {
-              padding: .2rem .4rem .45rem;
-              font-size: .78rem;
-              line-height: 1.3;
-              --bs-table-accent-bg: transparent;
-              background: var(--bs-success-bg-subtle);
-            }
-            .wd-rec-tag {
-              display: inline-block;
-              margin-right: .3rem;
-              padding: 0 .35rem;
-              border-radius: 999px;
-              background: var(--bs-success);
-              color: #fff;
-              font-weight: 700;
-            }
             .wd-band-input::placeholder,
             .wd-band-input { color: var(--bs-purple, #6f42c1) !important; }
 
@@ -491,9 +474,11 @@
                   <td>
                     <div class="center-container">
                       <input type="text" inputmode="decimal" autocomplete="off" data-wd-number="decimal" data-min="0" data-max="{{ 200 if start_unit == 'band' else 501 }}" name="kg" id="weightInput"
-                        class="form-control text-center text-warning{{ ' wd-band-input' if start_unit == 'band' }}" placeholder="{{ (placeholders.band_kg or 0) if start_unit == 'band' else placeholders.weight }}" />
+                        class="form-control text-center text-warning{{ ' wd-band-input' if start_unit == 'band' }}" placeholder="{{ (placeholders.band_kg or 0) if start_unit == 'band' else placeholders.weight }}"
+                        {% if recommendation and start_unit != 'band' %}value="{{ '%g' % recommendation.weight }}" data-wd-rec{% endif %} />
                       <input type="hidden" name="unit" id="weightUnitField" value="{{ start_unit }}" />
-                      {# The recommended set: what Confirm logs with Kg / Reps left empty (add_set_to_db). #}
+                      {# The recommended set, already in Kg / Reps (recommend_next_set) - kept
+                         here so Confirm can tell it from a set really typed (add_set_to_db). #}
                       {% if recommendation %}
                       <input type="hidden" name="rec_kg" value="{{ '%g' % recommendation.weight }}" />
                       <input type="hidden" name="rec_reps" value="{{ recommendation.reps }}" />
@@ -504,7 +489,7 @@
                   <td>
                     <div class="center-container">
                       <input type="text" inputmode="numeric" autocomplete="off" data-wd-number="whole" data-min="0" name="reps" class="form-control text-center text-warning"
-                        placeholder="{{ placeholders.reps }}" />
+                        placeholder="{{ placeholders.reps }}"{% if recommendation %} value="{{ recommendation.reps }}"{% endif %} />
                     </div>
                   </td>
                   <td>
@@ -520,17 +505,6 @@
                     </div>
                   </td>
                 </tr>
-                {% if recommendation %}
-                {# Why the placeholders say what they say - one quiet line. #}
-                {% set rec_unit = 's' if is_timed(chosen_exercise) else _('reps') %}
-                <tr class="wd-rec-row">
-                  <td colspan="4">
-                    <span class="wd-rec-tag">{{ ('+' ~ ('%g' % recommendation.step) ~ ' ' ~ recommendation.unit) if recommendation.step else _('+1 rep') }}</span>
-                    {{ _("Aim") }}: {% if recommendation.weight %}{{ '%g' % recommendation.weight }} {{ recommendation.unit }} × {% endif %}{{ recommendation.reps }} {{ rec_unit }}
-                    <span class="text-secondary">· {{ _("range") }} {{ recommendation.rep_min }}–{{ recommendation.rep_max }} · {{ _("Confirm logs it") }}</span>
-                  </td>
-                </tr>
-                {% endif %}
 
                 {% else %}
                 <tr>
@@ -1289,6 +1263,9 @@
       }
       setMax();
       document.addEventListener("wd-swapped", setMax);
+      document.addEventListener("input", (e) => {
+        if (e.target && e.target.id === "weightInput") e.target.removeAttribute("data-wd-rec");
+      });
 
       document.addEventListener("click", (e) => {
         const toggle = e.target.closest && e.target.closest("#weightUnitToggle");
@@ -1310,6 +1287,19 @@
             weightInput.placeholder = toggle.dataset.bandLast || "0";
           } else {
             weightInput.placeholder = "0";
+          }
+          // The recommended weight already in the field goes along the
+          // same way; a number typed by hand is left as typed.
+          if (weightInput.hasAttribute("data-wd-rec")) {
+            const value = parseFloat(weightInput.value);
+            if (from === "kg" && to === "lbs" && !isNaN(value)) {
+              weightInput.value = (value / KG_PER_LB).toFixed(1);
+            } else if (from === "lbs" && to === "kg" && !isNaN(value)) {
+              weightInput.value = (value * KG_PER_LB).toFixed(1);
+            } else {
+              weightInput.value = "";
+              weightInput.removeAttribute("data-wd-rec");
+            }
           }
           weightInput.dataset.max = MAX_BY_UNIT[to];
           weightInput.classList.toggle("wd-band-input", to === "band");
