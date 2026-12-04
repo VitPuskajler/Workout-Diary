@@ -458,6 +458,16 @@
         .wd-durations table {
           margin-bottom: 0;
         }
+        /* The note sits under its workout's row, as part of it. */
+        .wd-durations tr.wd-session-note > td {
+          --bs-table-accent-bg: transparent;
+          padding-top: 0;
+          font-size: .85rem;
+          font-style: italic;
+          white-space: pre-line;
+          text-align: left;
+          color: var(--bs-secondary-color, #6c757d);
+        }
       </style>
       <details class="wd-durations">
         <summary class="h5 text-success mb-0">{{ _("Workout Durations") }}</summary>
@@ -479,6 +489,12 @@
                 <td>{{ item.exercise or '–' }}</td>
                 <td>{{ item.sets }}</td>
               </tr>
+              {# The workout's own note, written at the stopwatch's Finish. #}
+              {% if item.note %}
+              <tr class="wd-session-note">
+                <td colspan="4">{{ item.note }}</td>
+              </tr>
+              {% endif %}
               {% endfor %}
             </tbody>
           </table>

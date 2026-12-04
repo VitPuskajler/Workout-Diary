@@ -2082,6 +2082,20 @@ def progress():
     session_summary=session_summary,
 )
 
+@app.route("/session/note", methods=["POST"])
+@login_required
+def save_session_note():
+    """The stopwatch's Finish: a note on today's workout (why something
+    was left undone, say) - shown on /progress under Workout Durations."""
+    payload = request.get_json(silent=True) or {}
+    note = payload.get("note")
+    if note is not None and not isinstance(note, str):
+        return jsonify({"ok": False}), 400
+    if not db_operations.save_session_note(note):
+        return jsonify({"ok": False, "error": _("No set logged today to put the note on.")}), 400
+    return jsonify({"ok": True})
+
+
 @app.route("/progress/update_entry", methods=["POST"])
 @login_required
 def progress_update_entry():

@@ -613,5 +613,12 @@
   "Not trained in this mesocycle yet": "V tomto mezocyklu ještě necvičeno",
   "Day {number}": "Den {number}",
   "Move this exercise to another day?": "Přesunout cvik do jiného dne?",
-  "Move": "Přesunout"
+  "Move": "Přesunout",
+  "Not done today": "Dnes nedocvičeno",
+  "Why not everything? A note for the training log": "Proč ne všechno? Poznámka do tréninkového logu",
+  "A note for the training log": "Poznámka do tréninkového logu",
+  "Saved to the training log.": "Uloženo do tréninkového logu.",
+  "No connection - the note was not saved.": "Bez připojení - poznámka se neuložila.",
+  "Save note": "Uložit poznámku",
+  "No set logged today to put the note on.": "Dnes není zapsaná žádná série, ke které by šla poznámka dát."
 }

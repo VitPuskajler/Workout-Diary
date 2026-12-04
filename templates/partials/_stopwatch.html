@@ -86,6 +86,15 @@
   .wd-sw-summary.split > output { display: none; }
   .wd-sw-summary dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 4px 0; }
   .wd-sw-summary dt { font-weight: 500; opacity: .8; }
+  .wd-sw-left { margin: 0 0 12px; text-align: left; font-size: .9rem; }
+  .wd-sw-left strong { display: block; margin-bottom: 4px; color: #ffc107; }
+  .wd-sw-left ul { margin: 0; padding-left: 18px; }
+  .wd-sw-summary textarea {
+    display: block; width: 100%; margin-bottom: 8px; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid #3a3f4b; background: #0f1115; color: #e9ecef; font-size: 1rem; resize: vertical;
+  }
+  .wd-sw-note-msg { min-height: 1.2em; margin-bottom: 10px; font-size: .85rem; opacity: .85; }
+  .wd-sw-summary .wd-sw-actions button:first-child { background: #2b2f38; }
   .wd-sw-summary dd { margin: 0; font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #3ddc84; }
 
   /* The clock is a button: tap it to swap between the lap and the total time. */
@@ -249,8 +258,21 @@
       <div><dt>{{ _("Time in the gym") }}</dt><dd id="wd-sw-summary-gym">0:00</dd></div>
       <div><dt>{{ _("Time exercising") }}</dt><dd id="wd-sw-summary-ex">0:00</dd></div>
     </dl>
+    {# What the plan still had (Training Session's day table), and a note on
+       the workout for the log - /session/note, shown on /progress. #}
+    <div class="wd-sw-left" id="wd-sw-summary-left" hidden>
+      <strong>{{ _("Not done today") }}</strong>
+      <ul></ul>
+    </div>
+    <textarea id="wd-sw-summary-note" rows="3" maxlength="1000"
+      data-why="{{ _("Why not everything? A note for the training log") }}"
+      placeholder="{{ _("A note for the training log") }}"></textarea>
+    <div class="wd-sw-note-msg" id="wd-sw-summary-msg" role="status"></div>
     <div class="wd-sw-actions">
       <button type="button" id="wd-sw-summary-close">{{ _("Close") }}</button>
+      <button type="button" id="wd-sw-summary-save" class="wd-sw-save"
+        data-saved="{{ _("Saved to the training log.") }}"
+        data-offline="{{ _("No connection - the note was not saved.") }}">{{ _("Save note") }}</button>
     </div>
   </div>
 </div>
@@ -705,6 +727,45 @@
     var summaryTime = document.getElementById("wd-sw-summary-time");
     var summaryClose = document.getElementById("wd-sw-summary-close");
     summaryClose.addEventListener("click", function () { summary.classList.remove("open"); });
+
+    // The note for the training log. Training Session lists what its day
+    // table (#exercisePreview, sets still to do) has left; Freestyle has no
+    // plan, so there it is a plain note.
+    var noteField = document.getElementById("wd-sw-summary-note");
+    var noteMsg = document.getElementById("wd-sw-summary-msg");
+    var noteSave = document.getElementById("wd-sw-summary-save");
+    var leftBox = document.getElementById("wd-sw-summary-left");
+    var plainHint = noteField.placeholder;
+    function fillLeftovers() {
+      var list = leftBox.querySelector("ul");
+      list.textContent = "";
+      document.querySelectorAll("#exercisePreview tbody tr").forEach(function (row) {
+        var sets = parseInt((row.querySelector(".wd-sets-col") || {}).textContent, 10);
+        if (!(sets > 0)) return;
+        var button = row.querySelector("button[name='chosen_exercise']");
+        var name = row.querySelector(".wd-ex-name");
+        var li = document.createElement("li");
+        li.textContent = ((name && name.textContent) || (button && button.title) || "").trim() + " – " + sets;
+        list.appendChild(li);
+      });
+      leftBox.hidden = !list.children.length;
+      noteField.placeholder = list.children.length ? noteField.dataset.why : plainHint;
+      noteMsg.textContent = "";
+    }
+    noteSave.addEventListener("click", function () {
+      noteSave.disabled = true;
+      fetch("{{ url_for('save_session_note') }}", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: noteField.value })
+      }).then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (res) {
+          if (res.ok) { noteMsg.textContent = noteSave.dataset.saved; setTimeout(function () { summary.classList.remove("open"); }, 900); }
+          else { noteMsg.textContent = res.error || noteSave.dataset.offline; }
+        })
+        .catch(function () { noteMsg.textContent = noteSave.dataset.offline; })
+        .then(function () { noteSave.disabled = false; });
+    });
     // A tap beside the card closes it too.
     summary.addEventListener("click", function (e) { if (e.target === summary) summary.classList.remove("open"); });
     stopBtn.addEventListener("click", function () { modal.classList.add("open"); });
@@ -725,6 +786,7 @@
           document.getElementById("wd-sw-summary-gym").textContent = fmt(end - st.start);
           document.getElementById("wd-sw-summary-ex").textContent = fmt(end - st.first);
         }
+        fillLeftovers();
         summary.classList.add("open");
         summaryClose.focus();
       }

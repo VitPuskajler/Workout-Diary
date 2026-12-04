@@ -2975,7 +2975,7 @@ class WorkoutManagement:
 
         sessions = (
             db.session.query(Sessions.session_id, Sessions.session_date,
-                             func.count(ExerciseEntries.entry_id))
+                             func.count(ExerciseEntries.entry_id), Sessions.notes)
             .join(ExerciseEntries, ExerciseEntries.session_id == Sessions.session_id)
             .filter(
                 Sessions.session_id.in_(
@@ -2994,9 +2994,37 @@ class WorkoutManagement:
                 "gym": self.format_duration(times[session_id]["gym"]),
                 "exercise": self.format_duration(times[session_id]["exercise"]),
                 "sets": sets,
+                "note": self.session_note_text(note),
             }
-            for session_id, date_, sets in sessions
+            for session_id, date_, sets, note in sessions
         ]
+
+    @staticmethod
+    def session_note_text(note):
+        """A session's own note as written at Finish - "" for none. Sessions
+        were always created with the placeholder "Null", which is no note."""
+        note = (note or "").strip()
+        return "" if note == "Null" else note
+
+    def save_session_note(self, note):
+        """The note from the stopwatch's Finish onto today's workout: the
+        session of the user's newest set logged today (Training Session or
+        Freestyle alike). Empty clears it. False when there is no set today."""
+        today = datetime.combine(date.today(), datetime.min.time())
+        session_id = (
+            db.session.query(Sessions.session_id)
+            .join(ExerciseEntries, ExerciseEntries.session_id == Sessions.session_id)
+            .filter(Sessions.user_id == self.current_user_id_db(), Sessions.session_date >= today)
+            .order_by(desc(ExerciseEntries.logged_at), desc(ExerciseEntries.entry_id))
+            .limit(1)
+            .scalar()
+        )
+        if session_id is None:
+            return False
+        db.session.get(Sessions, session_id).notes = \
+            (note or "").replace("\r\n", "\n").strip()[:1000] or None
+        db.session.commit()
+        return True
 
     @staticmethod
     def _md_cell(value):
@@ -3057,6 +3085,7 @@ class WorkoutManagement:
                     f"- {item['date']} - in the gym {item['gym'] or '-'}, "
                     f"exercising {item['exercise'] or '-'}, "
                     f"{sets} {'set' if sets == 1 else 'sets'}"
+                    + (f" - note: {item['note']}" if item.get("note") else "")
                 )
             lines.append("")
 
