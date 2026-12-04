@@ -51,7 +51,12 @@
   var isTimed = !!data.is_timed;
   var isBodyweight = !!data.is_bodyweight || isTimed;
   var repsUnit = isTimed ? "s" : wdT("reps");
-  var yLabel = isBodyweight ? (isTimed ? wdT("Seconds") : wdT("Repetitions")) : wdT("Weight (kg)");
+  var yLabel = isBodyweight ? (isTimed ? wdT("Seconds") : wdT("Repetitions")) : wdT("Est. 1RM (kg)");
+  // A weighted exercise follows each day's best set as an estimated 1RM
+  // (Epley, server-side): 10 x 20 kg is more than 5 x 20 kg, which the
+  // bare weight could not show. A day with no estimate keeps its weight.
+  var e1rm = data.e1rm || [];
+  var line = data.weights.map(function (w, i) { return e1rm[i] != null ? e1rm[i] : w; });
 
   new Chart(canvas.getContext("2d"), {
     type: "line",
@@ -59,7 +64,7 @@
       labels: data.dates,
       datasets: [{
         label: yLabel,
-        data: isBodyweight ? data.reps : data.weights,
+        data: isBodyweight ? data.reps : line,
         borderColor: "#0d6efd",
         backgroundColor: "#0d6efd",
         pointBackgroundColor: "#0d6efd",
@@ -94,9 +99,9 @@
           callbacks: {
             label: function (ctx) {
               var i = ctx.dataIndex;
-              return isBodyweight
-                ? ctx.parsed.y + " " + repsUnit
-                : ctx.parsed.y + " kg × " + data.reps[i] + " " + repsUnit;
+              if (isBodyweight) return ctx.parsed.y + " " + repsUnit;
+              var set = data.weights[i] + " kg × " + data.reps[i] + " " + repsUnit;
+              return e1rm[i] != null ? [wdT("Est. 1RM") + " " + e1rm[i] + " kg", set] : set;
             }
           }
         },

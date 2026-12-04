@@ -3604,6 +3604,9 @@ class WorkoutManagement:
             # place is plenty and keeps the axis/tooltips readable.
             "weights": [round(exe[2], 1) if exe[2] is not None else None for exe in exercises_data],
             "reps": [exe[3] for exe in exercises_data],
+            # The line of a weighted exercise: the best set's estimated 1RM,
+            # so more reps on the same weight count (see epley_1rm).
+            "e1rm": [exe[4] if len(exe) > 4 else None for exe in exercises_data],
             # Tells statisticsChart.js to plot reps as the progress line
             # instead of weight - see is_bodyweight_exercise().
             "is_bodyweight": is_bodyweight,
@@ -3713,8 +3716,8 @@ class WorkoutManagement:
             db.session.query(
                 ExerciseEntries.exercise_id,
                 Sessions.session_date,
-                func.max(self._weight_in_kg_sql()).label("max_weight"),
-                func.max(ExerciseEntries.reps).label("max_reps"),
+                self._weight_in_kg_sql().label("weight_kg"),
+                ExerciseEntries.reps,
             )
             .join(Sessions, ExerciseEntries.session_id == Sessions.session_id)
             .filter(
@@ -3724,16 +3727,33 @@ class WorkoutManagement:
         )
 
         query = self._scope_by_period_or_mesocycle(query, period, mesocycle_id)
+        # Without the order the line would zig-zag back and forth in time.
+        rows = query.order_by(Sessions.session_date.asc(), ExerciseEntries.set_number.asc()).all()
 
-        best_sets_per_session_and_exercise = (
-            query.group_by(ExerciseEntries.exercise_id, Sessions.session_date)
-            # Without this the rows come back in whatever order the DB likes,
-            # which draws the line graph zig-zagging back and forth in time.
-            .order_by(Sessions.session_date.asc())
-            .all()
-        )
+        # One point per session: its best SET, whole - not the heaviest
+        # weight and the most reps of two different sets (60x5 and 40x12
+        # once read "60 kg x 12"). Best = the highest estimated 1RM, so 10x20
+        # beats 5x20; with no weight (bodyweight, holds) the most reps.
+        timed = chosen_exercise in self.timed_exercise_names()
+        best = {}
+        for exercise_id, session_date, weight, reps in rows:
+            score = (self.epley_1rm(weight, reps) if not timed else None) or 0
+            key = (score, reps or 0, weight or 0)
+            if session_date not in best or key > best[session_date][0]:
+                e1rm = self.epley_1rm(weight, reps) if not timed else None
+                best[session_date] = (key, (exercise_id, session_date, weight, reps, e1rm))
+        return [point for _, point in best.values()] or None
 
-        return best_sets_per_session_and_exercise or None
+    @staticmethod
+    def epley_1rm(weight, reps):
+        """Estimated one-rep max of a set, Epley: weight x (1 + reps / 30);
+        a single is its own weight. None without a weight or reps - the
+        chart then follows reps instead. Weight in kg, the result too."""
+        if not weight or not reps or weight <= 0 or reps <= 0:
+            return None
+        if reps == 1:
+            return round(float(weight), 1)
+        return round(float(weight) * (1 + float(reps) / 30), 1)
 
     def _scope_by_period_or_mesocycle(self, query, period, mesocycle_id):
         """The period/mesocycle_id scoping shared by statistics_for_exercise
