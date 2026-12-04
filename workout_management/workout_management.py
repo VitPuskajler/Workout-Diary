@@ -1418,6 +1418,9 @@ class WorkoutManagement:
         more would leave the range, then the weight goes up a step (2.5 kg)
         and the reps start again at the bottom of the range.
 
+        Today's last set wins when it is already better than that (more
+        weight, or the same with as many reps): it is repeated.
+
         None, so the page keeps its plain placeholders: Freestyle, nothing
         trained yet in this mesocycle, a band set (the band is the load), or
         a set with no reps. A hold (seconds) never gets weight: it stops at
@@ -1467,15 +1470,16 @@ class WorkoutManagement:
             .all()
         )
         todays_session = self._todays_session_id(user_id, workout_id)
-        done_today = 0
+        todays_sets = []
         if todays_session is not None:
-            done_today = (
-                db.session.query(func.count(ExerciseEntries.entry_id))
+            todays_sets = (
+                db.session.query(ExerciseEntries)
                 .filter(ExerciseEntries.session_id == todays_session,
                         ExerciseEntries.exercise_id == exercise.exercise_id)
-                .scalar()
-            ) or 0
-        base = previous_sets[min(done_today, len(previous_sets) - 1)]
+                .order_by(ExerciseEntries.set_number, ExerciseEntries.entry_id)
+                .all()
+            )
+        base = previous_sets[min(len(todays_sets), len(previous_sets) - 1)]
         if base.band_kg or not base.reps or base.reps <= 0:
             return None
 
@@ -1490,6 +1494,16 @@ class WorkoutManagement:
                 step = self.WEIGHT_STEP[unit]
                 weight += step
                 reps = rep_min
+        # Today already did better than that (more weight, or as much with as
+        # many reps): repeat today's last set instead. Last time's set N may
+        # have been a failure (25 x 5 after 25 x 13), or today went up on
+        # its own (220 lbs where 210 was next) - neither is a step back.
+        last = todays_sets[-1] if todays_sets else None
+        if last is not None and not last.band_kg and last.reps and last.reps > 0 \
+                and (last.unit if last.unit in WEIGHT_UNITS else "kg") == unit:
+            last_weight = float(last.weight or 0)
+            if last_weight > weight + 1e-9 or (abs(last_weight - weight) < 1e-9 and last.reps >= reps):
+                weight, reps, step = last_weight, last.reps, None
         return {
             "weight": round(weight, 2),
             "reps": reps,
