@@ -257,7 +257,7 @@ class WorkoutManagement:
     @staticmethod
     def rep_range(rep_min, rep_max):
         """(min, max) of a plan row: the stored one when it is sound,
-        else DEFAULT_REP_RANGE (6-12) - also for a row never given one."""
+        else DEFAULT_REP_RANGE (8-12) - also for a row never given one."""
         try:
             rep_min, rep_max = int(rep_min), int(rep_max)
         except (TypeError, ValueError):
@@ -468,7 +468,7 @@ class WorkoutManagement:
                             rest_period=int(rest),
                             workout_id=workouts_id[day],
                         )
-                        # Nothing chosen on the add row: 6-12.
+                        # Nothing chosen on the add row: 8-12.
                         new_exercise.rep_min, new_exercise.rep_max = self.rep_range(
                             submitted_data.get(f"new_rmin_{day}"), submitted_data.get(f"new_rmax_{day}"))
                         db.session.add(new_exercise)

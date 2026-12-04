@@ -218,24 +218,27 @@
       gap: .4rem;
     }
 
-    /* The rep range under the name: a small pill, tap to change it. */
+    /* The rep range: a tiny tag on the bottom-right corner of the name's
+       box, sitting on its border - it takes no room of its own, so rows keep
+       their height, and it stays clear of the name. Tap it to change. */
     .wd-range-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: .25rem;
-      margin-top: .3rem;
-      padding: .1rem .55rem;
+      position: absolute;
+      right: .55rem;
+      bottom: -.05rem;
+      z-index: 2;
+      padding: 0 .3rem;
       border: 1px solid var(--bs-success-border-subtle, #a3cfbb);
       border-radius: 999px;
       background: var(--bs-success-bg-subtle, #d1e7dd);
       color: var(--bs-success-text-emphasis, #0a3622);
-      font-size: .78rem;
-      font-weight: 600;
-      line-height: 1.4;
+      font-size: .6rem;
+      font-weight: 700;
+      line-height: 1.35;
       font-variant-numeric: tabular-nums;
     }
-    .wd-range-chip .wd-range-unit { font-weight: 400; opacity: .8; }
-    .wd-range-chip:active { transform: scale(.96); }
+    /* A bigger finger target than the tag itself. */
+    .wd-range-chip::after { content: ""; position: absolute; inset: -.5rem -.4rem; }
+    .wd-range-chip:active { transform: scale(.94); }
 
     /* #wd_range: a dropdown of presets, "Custom" shows its own two numbers. */
     .wd-range-custom { display: none; align-items: center; justify-content: center; gap: .5rem; margin-top: .6rem; }
@@ -702,8 +705,7 @@
                   <button type="button" class="wd-range-chip" data-wd-range="{{ exe['id'] }}"
                     data-wd-range-for="{{ exercise_label(exe['exercise']) }}"
                     aria-label="{{ _("Rep range") }}: {{ exe['rep_min'] }}–{{ exe['rep_max'] }}">
-                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 2a5 5 0 1 1 0 10A5 5 0 0 1 8 3zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm0 2a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>
-                    <span class="wd-range-text">{{ exe['rep_min'] }}–{{ exe['rep_max'] }}</span> <span class="wd-range-unit">{{ _("reps") }}</span>
+                    <span class="wd-range-text">{{ exe['rep_min'] }}–{{ exe['rep_max'] }}</span>
                   </button>
                   <input type="hidden" name="rmin_{{ exe['id'] }}" value="{{ exe['rep_min'] }}" />
                   <input type="hidden" name="rmax_{{ exe['id'] }}" value="{{ exe['rep_max'] }}" />
@@ -750,13 +752,12 @@
                       class="btn btn-outline-secondary btn-sm px-1 wd-timed-toggle flex-shrink-0"
                       title="{{ _("Count this exercise in reps or in seconds") }}">{{ _("Reps") }}</button>
                   </div>
-                  {# Untouched, the new exercise gets the default 6-12. #}
+                  {# Untouched, the new exercise gets the default 8-12. #}
                   <button type="button" class="wd-range-chip" data-wd-range="new_{{ x }}"
-                    aria-label="{{ _("Rep range") }}: 6–12">
-                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 2a5 5 0 1 1 0 10A5 5 0 0 1 8 3zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm0 2a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>
-                    <span class="wd-range-text">6–12</span> <span class="wd-range-unit">{{ _("reps") }}</span>
+                    aria-label="{{ _("Rep range") }}: 8–12">
+                    <span class="wd-range-text">8–12</span>
                   </button>
-                  <input type="hidden" name="new_rmin_{{ x }}" id="new_rmin_{{ x }}" value="6" />
+                  <input type="hidden" name="new_rmin_{{ x }}" id="new_rmin_{{ x }}" value="8" />
                   <input type="hidden" name="new_rmax_{{ x }}" id="new_rmax_{{ x }}" value="12" />
                 </td>
                 <td class="col-2 wd-row-extra">
@@ -2101,7 +2102,7 @@
   <script>
     // Rep range pop-up (#wd_range): tap a row's pill, pick a range from the
     // dropdown or "Custom" (two numbers); Apply writes rmin_/rmax_ and the
-    // pill, and Save saves the plan. Untouched, a row keeps 6-12.
+    // pill, and Save saves the plan. Untouched, a row keeps 8-12.
     (function () {
       const modalEl = document.getElementById("wd_range");
       if (!modalEl || !window.bootstrap) return;
@@ -2143,11 +2144,11 @@
         const name = c.dataset.wdRangeFor
           || (c.closest("td").querySelector(".wd-ex-name") || {}).textContent || "";
         forLabel.textContent = name.trim();
-        now.textContent = NOW + ": " + lo + "–" + hi + (lo === 6 && hi === 12 ? " (" + DEFAULT + ")" : "");
+        now.textContent = NOW + ": " + lo + "–" + hi + (lo === 8 && hi === 12 ? " (" + DEFAULT + ")" : "");
         minField.value = lo; maxField.value = hi;
         const preset = lo + "-" + hi;
         select.value = Array.from(select.options).some(function (o) { return o.value === preset; }) ? preset
-          : (lo === 6 && hi === 12 ? "" : "custom");
+          : "custom";
         showCustom();
         modal.show();
       });

@@ -153,7 +153,7 @@ class WorkoutExercises(UserMixin, db.Model):
     prescribed_sets = Column(Integer, unique=False, nullable=False)
     rest_period = Column(Integer, unique=False, nullable=False)
     # The rep range aimed at (seconds for a hold), chosen on Create Workout.
-    # NULL: never chosen - DEFAULT_REP_RANGE. See temp/add_rep_range_columns.py.
+    # NULL: never chosen - DEFAULT_REP_RANGE (8-12). See temp/add_rep_range_columns.py.
     rep_min = Column(Integer, nullable=True)
     rep_max = Column(Integer, nullable=True)
 
@@ -170,8 +170,8 @@ class WorkoutExercises(UserMixin, db.Model):
         self.order_in_workout = order_in_workout
         self.prescribed_sets = prescribed_sets
         self.rest_period = rest_period
-# The "golden era" 6-12: what an exercise aims at until a range is chosen.
-DEFAULT_REP_RANGE = (6, 12)
+# The classic 8-12: what an exercise aims at until a range is chosen.
+DEFAULT_REP_RANGE = (8, 12)
 REP_RANGE_LIMIT = 100
 
 

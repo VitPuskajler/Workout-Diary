@@ -1,5 +1,5 @@
 """One-off migration: the rep range of each exercise in the plan, chosen on
-Create Workout ("6-12", "8-12", or the user's own).
+Create Workout ("8-12", "5-8", or the user's own).
 
 db.create_all() never adds a column to an existing table, so this has to be
 run by hand, once per database: locally, and again on PythonAnywhere BEFORE
@@ -7,7 +7,7 @@ reloading the app (Create Workout and every page reading the plan fail
 without it).
 
   - workout_exercises.rep_min, rep_max (NULL)   NULL = not chosen, which
-                                                means the default 6-12
+                                                means the default 8-12
 
 Safe to run twice; it checks before it changes anything.
 
