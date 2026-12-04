@@ -620,5 +620,16 @@
   "Saved to the training log.": "Uložené do tréningového logu.",
   "No connection - the note was not saved.": "Bez pripojenia - poznámka sa neuložila.",
   "Save note": "Uložiť poznámku",
-  "No set logged today to put the note on.": "Dnes nie je zapísaná žiadna séria, ku ktorej by sa dala poznámka dať."
+  "No set logged today to put the note on.": "Dnes nie je zapísaná žiadna séria, ku ktorej by sa dala poznámka dať.",
+  "Apply": "Použiť",
+  "Endurance": "Vytrvalosť",
+  "Enter two whole numbers from 1 to 100, the first not bigger than the second.": "Zadaj dve celé čísla od 1 do 100, prvé nie väčšie ako druhé.",
+  "Golden era": "Zlatá klasika",
+  "How many reps you aim for in each set. When you reach the top of the range, it is time to add weight.": "Koľko opakovaní chceš v každej sérii. Keď dáš vrch rozsahu, je čas pridať váhu.",
+  "Hypertrophy": "Hypertrofia",
+  "Pump": "Pump",
+  "Rep range": "Rozsah opakovaní",
+  "Strength": "Sila",
+  "Strength and size": "Sila a objem",
+  "default": "predvolené"
 }

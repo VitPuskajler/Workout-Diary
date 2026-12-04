@@ -17,6 +17,8 @@ from models.models import (
     ExerciseEntries,
     Mesocycles,
     SessionMesocycles,
+    DEFAULT_REP_RANGE,
+    REP_RANGE_LIMIT,
 )
 from sqlalchemy import (
     MetaData,
@@ -227,6 +229,8 @@ class WorkoutManagement:
                     Exercise.exercise_name,
                     WorkoutExercises.prescribed_sets,
                     WorkoutExercises.rest_period,
+                    WorkoutExercises.rep_min,
+                    WorkoutExercises.rep_max,
                 )
                 .join(Exercise, Exercise.exercise_id == WorkoutExercises.exercise_id)
                 .filter(WorkoutExercises.workout_id == workouts_id[x])
@@ -237,15 +241,30 @@ class WorkoutManagement:
                 .all()
             )
 
-            for workout_exercise_id, exercise_name, sets, pauses in rows:
+            for workout_exercise_id, exercise_name, sets, pauses, rep_min, rep_max in rows:
+                rep_min, rep_max = self.rep_range(rep_min, rep_max)
                 jinja_exercises[x].append(
                     {
                         "id": workout_exercise_id,
                         "exercise": exercise_name,
                         "sets": sets,
                         "pauses": pauses,
+                        "rep_min": rep_min,
+                        "rep_max": rep_max,
                     }
                 )
+
+    @staticmethod
+    def rep_range(rep_min, rep_max):
+        """(min, max) of a plan row: the stored one when it is sound,
+        else DEFAULT_REP_RANGE (6-12) - also for a row never given one."""
+        try:
+            rep_min, rep_max = int(rep_min), int(rep_max)
+        except (TypeError, ValueError):
+            return DEFAULT_REP_RANGE
+        if 1 <= rep_min <= rep_max <= REP_RANGE_LIMIT:
+            return rep_min, rep_max
+        return DEFAULT_REP_RANGE
 
     # Default order in list
     # Default dict for exercises: jinja_exercises
@@ -286,6 +305,8 @@ class WorkoutManagement:
                 ("exercise_", "exercise"),
                 ("sets_", "sets"),
                 ("pauses_", "pauses"),
+                ("rmin_", "rep_min"),
+                ("rmax_", "rep_max"),
             ):
                 if not key.startswith(prefix):
                     continue
@@ -339,6 +360,13 @@ class WorkoutManagement:
                 # Both columns are NOT NULL and a zero of either is nonsense.
                 if number > 0 and getattr(row, column) != number:
                     setattr(row, column, number)
+                    changed = True
+
+            # The rep range: both ends together, and only a sound pair.
+            if edit.get("rep_min") is not None or edit.get("rep_max") is not None:
+                wanted = self.rep_range(edit.get("rep_min"), edit.get("rep_max"))
+                if (row.rep_min, row.rep_max) != wanted:
+                    row.rep_min, row.rep_max = wanted
                     changed = True
 
         if not changed:
@@ -440,6 +468,9 @@ class WorkoutManagement:
                             rest_period=int(rest),
                             workout_id=workouts_id[day],
                         )
+                        # Nothing chosen on the add row: 6-12.
+                        new_exercise.rep_min, new_exercise.rep_max = self.rep_range(
+                            submitted_data.get(f"new_rmin_{day}"), submitted_data.get(f"new_rmax_{day}"))
                         db.session.add(new_exercise)
                         db.session.commit()
                     except (SQLAlchemyError, ValueError, TypeError) as e:
