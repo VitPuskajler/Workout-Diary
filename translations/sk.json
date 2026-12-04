@@ -627,5 +627,9 @@
   "Rep range": "Rozsah opakovaní",
   "default": "predvolené",
   "Choose a range": "Vyber rozsah",
-  "Now": "Teraz"
+  "Now": "Teraz",
+  "+1 rep": "+1 opak.",
+  "Aim": "Cieľ",
+  "range": "rozsah",
+  "Confirm logs it": "Confirm to zapíše"
 }

@@ -797,6 +797,18 @@ def training_session():
     else:
         exercise_placeholders = current_exercise_info(chosen_exercise, chosen_day)
 
+    # The next set to aim for (the plan's rep range, +1 rep or +2.5 kg): it
+    # becomes the Kg / Reps placeholders, and Confirm with them empty logs
+    # it - see add_set_to_db. RPE is not guessed.
+    recommendation = db_operations.recommend_next_set(chosen_exercise, chosen_day)
+    if recommendation:
+        previous = exercise_placeholders
+        exercise_placeholders = {
+            'weight': f"{recommendation['weight']:g}", 'reps': recommendation['reps'], 'rpe': '',
+            'notes': (getattr(previous, 'notes', None) if previous is not None and not isinstance(previous, dict) else None) or '...',
+            'band_kg': 0,
+        }
+
     preview = exercise_preview(workout_id, workout_key, chosen_exercise, workout_key, workout_id)
     sets_to_do_jinja = sets_to_do(chosen_exercise, chosen_day)
 
@@ -828,6 +840,7 @@ def training_session():
         placeholders=exercise_placeholders,
         last_exercise =last_exercise,
         repeat_history=repeat_history,
+        recommendation=recommendation,
         default_unit=default_unit,
         # the day's index, for the reorder mode's order_<day> field
         order_day=workout_key,

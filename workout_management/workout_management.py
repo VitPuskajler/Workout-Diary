@@ -1300,6 +1300,31 @@ class WorkoutManagement:
             submitted_data["kg"] = ""
             submitted_data["unit"] = "kg"
 
+        # The recommended set (recommend_next_set) is what the empty Kg and
+        # Reps fields show: Confirm with them empty logs it, a typed number
+        # replaces its half. Not when the form only edits logged sets, not
+        # with the band picked (the block above made it "band"), and only in the unit it was worked out in
+        # (converted between kg and lbs, never into "other").
+        if submitted_data.get("rec_reps") and not self.edits_to_logged_sets(submitted_data) \
+                and "band" not in submitted_data:
+            submitted_data = dict(submitted_data)
+            rec_unit = submitted_data.get("rec_unit") or "kg"
+            unit_now = submitted_data.get("unit") or "kg"
+            if not str(submitted_data.get("reps") or "").strip():
+                submitted_data["reps"] = submitted_data.get("rec_reps")
+            if not str(submitted_data.get("kg") or "").strip():
+                try:
+                    rec_weight = float(submitted_data.get("rec_kg") or 0)
+                except ValueError:
+                    rec_weight = 0.0
+                if unit_now != rec_unit:
+                    if {unit_now, rec_unit} == {"kg", "lbs"}:
+                        rec_weight = round(kg_to_lbs(rec_weight) if unit_now == "lbs" else lbs_to_kg(rec_weight), 1)
+                    else:
+                        rec_weight = None
+                if rec_weight is not None:
+                    submitted_data["kg"] = str(rec_weight)
+
         # training_session.html's Confirm button is also how you save edits
         # to already-logged sets and apply checked deletions - the "current
         # exercise" inputs at the bottom are blank placeholders until you
@@ -1386,6 +1411,117 @@ class WorkoutManagement:
             db.session.rollback()
             print(f"add_set_to_db: rolling back, {e} (line {inspect.currentframe().f_lineno})")
             return None
+
+    # What a step up in weight is, by unit: 2.5 kg, 5 lbs (about the same),
+    # one notch on a machine's own scale.
+    WEIGHT_STEP = {"kg": 2.5, "lbs": 5.0, "other": 1.0}
+
+    def recommend_next_set(self, chosen_exercise, chosen_day):
+        """The next set to aim for on Training Session, from the plan's rep
+        range: {"weight", "reps", "unit", "rep_min", "rep_max", "step"} or
+        None.
+
+        Double progression. Today's set N looks at set N of the last earlier
+        session of this mesocycle that had the exercise (its last set when
+        today goes further): the same weight and one rep more - until one
+        more would leave the range, then the weight goes up a step (2.5 kg)
+        and the reps start again at the bottom of the range.
+
+        None, so the page keeps its plain placeholders: Freestyle, nothing
+        trained yet in this mesocycle, a band set (the band is the load), or
+        a set with no reps. A hold (seconds) never gets weight: it stops at
+        the top of its range. A bodyweight set past the range gets its first
+        2.5 kg - a belt or a vest.
+        """
+        if not chosen_exercise or not chosen_day or chosen_day == "c":
+            return None
+        user_id = self.current_user_id_db()
+        exercise = db.session.query(Exercise).filter_by(exercise_name=chosen_exercise).first()
+        workout_id = self._current_workout_id(user_id, chosen_day)
+        if exercise is None or workout_id is None:
+            return None
+        mesocycle_id = db.session.query(WorkoutPlan.mesocycle_id).filter(
+            WorkoutPlan.workout_id == workout_id).scalar()
+        if mesocycle_id is None:
+            return None
+
+        plan_row = (
+            db.session.query(WorkoutExercises.rep_min, WorkoutExercises.rep_max)
+            .filter(WorkoutExercises.workout_id == workout_id,
+                    WorkoutExercises.exercise_id == exercise.exercise_id)
+            .first()
+        )
+        rep_min, rep_max = self.rep_range(*(plan_row or (None, None)))
+
+        today, _ = self._today_bounds()
+        previous_session = (
+            db.session.query(Sessions.session_id)
+            .join(WorkoutPlan, WorkoutPlan.workout_id == Sessions.workout_id)
+            .join(ExerciseEntries, ExerciseEntries.session_id == Sessions.session_id)
+            .filter(Sessions.user_id == user_id,
+                    WorkoutPlan.mesocycle_id == mesocycle_id,
+                    Sessions.session_date < today,
+                    ExerciseEntries.exercise_id == exercise.exercise_id)
+            .order_by(desc(Sessions.session_date), desc(Sessions.session_id))
+            .limit(1)
+            .scalar()
+        )
+        if previous_session is None:
+            return None
+        previous_sets = (
+            db.session.query(ExerciseEntries)
+            .filter(ExerciseEntries.session_id == previous_session,
+                    ExerciseEntries.exercise_id == exercise.exercise_id)
+            .order_by(ExerciseEntries.set_number, ExerciseEntries.entry_id)
+            .all()
+        )
+        todays_session = self._todays_session_id(user_id, workout_id)
+        done_today = 0
+        if todays_session is not None:
+            done_today = (
+                db.session.query(func.count(ExerciseEntries.entry_id))
+                .filter(ExerciseEntries.session_id == todays_session,
+                        ExerciseEntries.exercise_id == exercise.exercise_id)
+                .scalar()
+            ) or 0
+        base = previous_sets[min(done_today, len(previous_sets) - 1)]
+        if base.band_kg or not base.reps or base.reps <= 0:
+            return None
+
+        unit = base.unit if base.unit in WEIGHT_UNITS else "kg"
+        weight = float(base.weight or 0)
+        reps = base.reps + 1
+        step = None
+        if reps > rep_max:
+            if exercise.is_timed:
+                reps = rep_max
+            else:
+                step = self.WEIGHT_STEP[unit]
+                weight += step
+                reps = rep_min
+        return {
+            "weight": round(weight, 2),
+            "reps": reps,
+            "unit": unit,
+            "rep_min": rep_min,
+            "rep_max": rep_max,
+            "step": step,
+        }
+
+    @staticmethod
+    def edits_to_logged_sets(submitted_data):
+        """True when the form changes a set already logged (a number typed
+        over one, or a note changed - see modify_set). Confirm then saves
+        those edits only; it must not log the recommended set as well."""
+        for key, value in submitted_data.items():
+            for prefix in ("update_weight_", "update_reps_", "update_rpe_", "update_band_"):
+                if key.startswith(prefix) and str(value or "").strip():
+                    return True
+            if key.startswith("update_notes_"):
+                shown = submitted_data.get("note_was_" + key[len("update_notes_"):])
+                if shown is not None and (value or "").replace("\r\n", "\n").strip() != shown.replace("\r\n", "\n").strip():
+                    return True
+        return False
 
     def last_used_unit_for_exercise(self, chosen_exercise):
         """The unit this user last logged `chosen_exercise` in, across all
