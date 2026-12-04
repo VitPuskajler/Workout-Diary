@@ -251,8 +251,8 @@
     .wd-choice {
       text-align: center;
       text-align-last: center;
-      /* No caret: "1,5 min" needs the whole narrow cell, and the value reads
-         like the number field it replaced. A tap opens the list. */
+      /* No caret: the value reads like the number field it replaced.
+         A tap opens the list. */
       padding: .375rem .1rem;
       background-image: none !important;
       white-space: nowrap;
@@ -466,11 +466,6 @@
         min-width: 3.4rem;
       }
 
-      /* "1,5 min" whole, at the 16px a phone needs to not zoom in. */
-      td.wd-row-extra select[data-wd-choice*="pauses_"] {
-        min-width: 4rem;
-      }
-
       /* More of the narrow name column for the name itself, so fewer names
          need a smaller font. */
       td.wd-exercise-cell {
@@ -508,17 +503,20 @@
      itself stays in the plain field (name=...), which the server reads -
      "Custom…" swaps the dropdown for that field to type into. A value that
      is not a preset (5 sets, 45 s) shows in the dropdown as itself.
-     The add row's field is blank (the server's default) until a pick. #}
+     The add row's field is blank (the server's default) until a pick.
+     Pauses read in seconds in the cell ("90"); only the open list says
+     "1,5 min" (data-full, swapped in while the dropdown has focus). #}
   {% macro choice(name, value, presets, default, extra='', maxlength=3) %}
     {% set shown = value if value not in (none, '') else default %}
     {% set labels = {} %}
     {% for v, label in presets %}{% set _x = labels.update({v: label}) %}{% endfor %}
     <select class="form-select wd-choice {{ extra }}" data-wd-choice="{{ name }}" aria-label="{{ name }}">
+      {% set secs = presets[-1][0] >= 60 %}
       {% for v, label in presets %}
-      <option value="{{ v }}"{% if shown == v %} selected{% endif %}>{{ label }}</option>
+      <option value="{{ v }}"{% if shown == v %} selected{% endif %}{% if secs %} data-full="{{ label }}"{% endif %}>{{ v if secs else label }}</option>
       {% endfor %}
       {% if shown not in labels %}
-      <option value="{{ shown }}" selected data-wd-other>{{ shown }}{% if presets[-1][0] >= 60 %} s{% endif %}</option>
+      <option value="{{ shown }}" selected data-wd-other{% if secs %} data-full="{{ shown }} s"{% endif %}>{{ shown }}</option>
       {% endif %}
       <option value="custom">{{ _("Custom") }}…</option>
     </select>
@@ -970,11 +968,11 @@
 
     // ----------------------------------------------------------------
     // Exercise names on one line, every row the same height: a name wider
-    // than its box is shown in a smaller font - step by step, down to 65 %.
+    // than its box is shown in a smaller font - step by step, down to 70 %.
     // Refitted whenever a box changes width (turning the phone, the Edit
     // mode's drag column coming and going) and after a pick.
     // ----------------------------------------------------------------
-    const NAME_MIN_SCALE = 0.65;
+    const NAME_MIN_SCALE = 0.7;
     const NAME_STEP = 0.05;
 
     // Too wide = the text is wider than the box's content area. Not
@@ -2137,15 +2135,39 @@
             select.insertBefore(other, select.querySelector('option[value="custom"]'));
           }
           other.value = value;
-          other.textContent = value + (select.dataset.wdChoice.indexOf("pauses_") !== -1 ? SEC : "");
+          other.textContent = value;
+          if (select.dataset.wdChoice.indexOf("pauses_") !== -1) {
+            other.dataset.full = value + SEC;
+            other.dataset.short = value;
+          }
         } else if (other) {
           other.remove();
         }
         select.value = value;
       }
+      // The cell shows seconds; the open list "1 min", "1,5 min"...
+      function labels(select, full) {
+        select.querySelectorAll("option[data-full]").forEach(function (o) {
+          if (!o.dataset.short) o.dataset.short = o.textContent;
+          o.textContent = full ? o.dataset.full : o.dataset.short;
+        });
+      }
+      // focusin: a phone's list opens on focus. pointerdown: on a computer
+      // the dropdown can still have focus from the last pick.
+      ["focusin", "pointerdown"].forEach(function (type) {
+        document.addEventListener(type, function (e) {
+          const select = e.target.closest && e.target.closest("select.wd-choice");
+          if (select) labels(select, true);
+        });
+      });
+      document.addEventListener("focusout", function (e) {
+        const select = e.target.closest && e.target.closest("select.wd-choice");
+        if (select) labels(select, false);
+      });
       document.addEventListener("change", function (e) {
         const select = e.target.closest && e.target.closest("select.wd-choice");
         if (!select) return;
+        labels(select, false);
         const field = fieldOf(select);
         if (select.value === "custom") {
           select.hidden = true;
