@@ -531,7 +531,7 @@ def exercise_catalog():
     Create Workout, fetched the first time it opens: the English name (what
     the field sends), the name shown, and the muscle group."""
     groups = {
-        "abs": _("Abs"), "back": _("Back"), "chest": _("Chest"), "forearm": _("Forearm"),
+        "abs": _("Abs"), "back": _("Back"), "biceps": _("Biceps"), "chest": _("Chest"), "forearm": _("Forearm"),
         "glutes": _("Glutes"), "lower_legs": _("Lower legs"), "shoulders": _("Shoulders"),
         "triceps": _("Triceps"), "upper_legs": _("Upper legs"),
     }
