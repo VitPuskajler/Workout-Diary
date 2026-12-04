@@ -240,6 +240,9 @@
        own two numbers. */
     /* The groups and the range dropdowns: one width, one column. */
     .wd-pick-side { flex: 0 0 42%; width: 42%; }
+    /* Centred, and like the Sets/Pauses cells no arrow: with one,
+       "Choose a range" would not fit centred in this width. */
+    #wd_range_select { text-align: center; text-align-last: center; padding: .375rem .25rem; background-image: none !important; }
     /* The whole "Filter by name…" fits: the group list takes only its room. */
     #wd_picker_search::placeholder { font-size: .9rem; }
 
@@ -1684,7 +1687,7 @@
              at once; Save saves it with the rest of the plan. #}
           <div id="wd_range" class="mb-2">
             <div class="d-flex gap-2 align-items-center">
-              <label for="wd_range_select" class="flex-grow-1 mb-0 text-body-secondary">{{ _("Rep range") }}</label>
+              <label for="wd_range_select" class="flex-grow-1 mb-0 text-center text-body-secondary">{{ _("Rep range") }}</label>
               <select class="form-select wd-pick-side" id="wd_range_select">
                 <option value="" disabled>{{ _("Choose a range") }}</option>
                 <option value="" hidden data-wd-other></option>
