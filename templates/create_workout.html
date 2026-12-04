@@ -218,33 +218,33 @@
       gap: .4rem;
     }
 
-    /* The rep range: a tiny tag on the bottom-right corner of the name's
-       box, sitting on its border - it takes no room of its own, so rows keep
-       their height, and it stays clear of the name. Tap it to change. */
+    /* The rep range: small grey text in the bottom-right corner inside the
+       name's box - only an indicator. It is changed in the exercise pop-up
+       (#wd_picker), which the name opens; a tap here goes to the name. */
+    .wd-exercise-cell { position: relative; }
     .wd-range-chip {
       position: absolute;
-      right: .55rem;
-      bottom: -.05rem;
+      right: .9rem;
+      bottom: .55rem;
       z-index: 2;
-      padding: 0 .3rem;
-      border: 1px solid var(--bs-success-border-subtle, #a3cfbb);
-      border-radius: 999px;
-      background: var(--bs-success-bg-subtle, #d1e7dd);
-      color: var(--bs-success-text-emphasis, #0a3622);
+      pointer-events: none;
+      color: var(--bs-secondary-color);
       font-size: .6rem;
-      font-weight: 700;
-      line-height: 1.35;
+      line-height: 1;
       font-variant-numeric: tabular-nums;
     }
-    /* A bigger finger target than the tag itself. */
-    .wd-range-chip::after { content: ""; position: absolute; inset: -.5rem -.4rem; }
-    .wd-range-chip:active { transform: scale(.94); }
 
-    /* #wd_range: a dropdown of presets, "Custom" shows its own two numbers. */
+    /* The rep range in #wd_picker: a dropdown of presets, "Custom" shows its
+       own two numbers. */
+    .wd-range-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .wd-range-row label { margin: 0; white-space: nowrap; }
     .wd-range-custom { display: none; align-items: center; justify-content: center; gap: .5rem; margin-top: .6rem; }
     .wd-range-custom.show { display: flex; }
     .wd-range-custom input { width: 5rem; text-align: center; font-size: 1.1rem; }
-    .wd-range-error { min-height: 1.2em; margin-top: .4rem; color: var(--bs-danger); font-size: .85rem; text-align: center; }
+    .wd-ex-slot { position: relative; display: flex; flex: 1 1 0; min-width: 0; }
+    .wd-ex-slot > .wd-range-chip { right: .45rem; bottom: .3rem; }
+    .wd-range-error:empty { display: none; }
+    .wd-range-error { margin-top: .4rem; color: var(--bs-danger); font-size: .85rem; text-align: center; }
 
     /* Icons switched off (the switch above the plan / Customization): the
        names get the room. */
@@ -701,12 +701,8 @@
                     <input type="hidden" id="exercise_{{ exe['id'] }}" name="exercise_{{ exe['id'] }}"
                       value="{{ exercise_label(exe['exercise']) }}" data-wd-exercise="{{ exe['exercise'] }}" />
                   </div>
-                  {# The rep range aimed at - a tap opens #wd_range. #}
-                  <button type="button" class="wd-range-chip" data-wd-range="{{ exe['id'] }}"
-                    data-wd-range-for="{{ exercise_label(exe['exercise']) }}"
-                    aria-label="{{ _("Rep range") }}: {{ exe['rep_min'] }}–{{ exe['rep_max'] }}">
-                    <span class="wd-range-text">{{ exe['rep_min'] }}–{{ exe['rep_max'] }}</span>
-                  </button>
+                  {# The rep range aimed at - shown only; the name's pop-up changes it. #}
+                  <span class="wd-range-chip" data-wd-range="{{ exe['id'] }}">{{ exe['rep_min'] }}–{{ exe['rep_max'] }}</span>
                   <input type="hidden" name="rmin_{{ exe['id'] }}" value="{{ exe['rep_min'] }}" />
                   <input type="hidden" name="rmax_{{ exe['id'] }}" value="{{ exe['rep_max'] }}" />
                 </td>
@@ -737,11 +733,16 @@
                 <td class="wd-exercise-cell">
                   <div class="wd-ex-pick">
                     <span class="wd-ex-icon"></span>
+                    {# Wrapped so the range text sits in this box's corner, not under Reps. #}
+                    <span class="wd-ex-slot">
                     <button type="button" class="wd-ex-name wd-ex-new" data-wd-pick="exercise_new_{{ x }}"
                       data-wd-empty="{{ _("Add exercise") }}">
                       <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"
                         class="me-1 align-baseline"><path d="M8 2a.75.75 0 0 1 .75.75v4.5h4.5a.75.75 0 0 1 0 1.5h-4.5v4.5a.75.75 0 0 1-1.5 0v-4.5h-4.5a.75.75 0 0 1 0-1.5h4.5v-4.5A.75.75 0 0 1 8 2z"/></svg>{{ _("Add exercise") }}
                     </button>
+                    {# Untouched, the new exercise gets the default 8-12. #}
+                    <span class="wd-range-chip" data-wd-range="new_{{ x }}">8–12</span>
+                    </span>
                     <input type="hidden" id="exercise_new_{{ x }}" name="new_exercise_{{ x }}" value="" />
                     <!-- Reps <-> Sec for the exercise being added (a hold is timed). Blank
                          means "leave the exercise as it is"; a tap makes it explicit. It
@@ -752,11 +753,6 @@
                       class="btn btn-outline-secondary btn-sm px-1 wd-timed-toggle flex-shrink-0"
                       title="{{ _("Count this exercise in reps or in seconds") }}">{{ _("Reps") }}</button>
                   </div>
-                  {# Untouched, the new exercise gets the default 8-12. #}
-                  <button type="button" class="wd-range-chip" data-wd-range="new_{{ x }}"
-                    aria-label="{{ _("Rep range") }}: 8–12">
-                    <span class="wd-range-text">8–12</span>
-                  </button>
                   <input type="hidden" name="new_rmin_{{ x }}" id="new_rmin_{{ x }}" value="8" />
                   <input type="hidden" name="new_rmax_{{ x }}" id="new_rmax_{{ x }}" value="12" />
                 </td>
@@ -1634,6 +1630,27 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _("Close") }}"></button>
         </div>
         <div class="modal-body pt-2">
+          {# The row's rep range: a preset, or "Custom" with its own two
+             numbers. A change is written into the row's rmin_/rmax_ fields
+             straight away; Save saves it with the rest of the plan. #}
+          <div class="mb-2" id="wd_range">
+            <div class="wd-range-row">
+              <label for="wd_range_select" class="fw-semibold">{{ _("Rep range") }}</label>
+              <select class="form-select w-auto" id="wd_range_select">
+                {% for lo, hi in [(1, 3), (3, 5), (5, 8), (8, 12)] %}
+                <option value="{{ lo }}-{{ hi }}">{{ lo }}–{{ hi }}{% if (lo, hi) == (8, 12) %} ({{ _("default") }}){% endif %}</option>
+                {% endfor %}
+                <option value="custom">{{ _("Custom") }}…</option>
+              </select>
+            </div>
+            <div class="wd-range-custom" id="wd_range_custom">
+              <input type="number" inputmode="numeric" min="1" max="100" class="form-control" id="wd_range_min" aria-label="{{ _("From") }}" placeholder="{{ _("From") }}">
+              <span>–</span>
+              <input type="number" inputmode="numeric" min="1" max="100" class="form-control" id="wd_range_max" aria-label="{{ _("To") }}" placeholder="{{ _("To") }}">
+              <span class="text-secondary">{{ _("reps") }}</span>
+            </div>
+            <div class="wd-range-error" id="wd_range_error" role="alert"></div>
+          </div>
           <div class="d-flex gap-2 mb-2 sticky-top bg-body pt-1 pb-2">
             <input type="search" class="form-control" id="wd_picker_search" autocomplete="off"
               placeholder="{{ _("Filter by name…") }}" aria-label="{{ _("Filter by name…") }}">
@@ -1650,46 +1667,6 @@
 
   {# Swiped right: which day the exercise moves to. Only a day's button
      changes anything - the x leaves the plan as it is. #}
-  {# Rep range of one exercise: a preset, or "Custom" with its own two
-     numbers. Writes the row's rmin_/rmax_ fields; Save saves it with the
-     rest of the plan. #}
-  <div class="modal fade" id="wd_range" tabindex="-1" aria-hidden="true" aria-labelledby="wd_range_title">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-header pb-2">
-          <div>
-            <h5 class="modal-title mb-0" id="wd_range_title">{{ _("Rep range") }}</h5>
-            <div class="small text-secondary" id="wd_range_for"></div>
-          </div>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _("Close") }}"></button>
-        </div>
-        <div class="modal-body pt-2">
-          <p class="small text-secondary mb-2">{{ _("How many reps you aim for in each set. When you reach the top of the range, it is time to add weight.") }}</p>
-          <div class="mb-2" id="wd_range_now"></div>
-          <label for="wd_range_select" class="visually-hidden">{{ _("Rep range") }}</label>
-          <select class="form-select form-select-lg" id="wd_range_select">
-            <option value="" disabled>{{ _("Choose a range") }}</option>
-            {% for lo, hi in [(1, 3), (3, 5), (5, 8), (8, 12)] %}
-            <option value="{{ lo }}-{{ hi }}">{{ lo }}–{{ hi }}</option>
-            {% endfor %}
-            <option value="custom">{{ _("Custom") }}…</option>
-          </select>
-          <div class="wd-range-custom" id="wd_range_custom">
-            <input type="number" inputmode="numeric" min="1" max="100" class="form-control" id="wd_range_min" aria-label="{{ _("From") }}" placeholder="{{ _("From") }}">
-            <span>–</span>
-            <input type="number" inputmode="numeric" min="1" max="100" class="form-control" id="wd_range_max" aria-label="{{ _("To") }}" placeholder="{{ _("To") }}">
-            <span class="text-secondary">{{ _("reps") }}</span>
-          </div>
-          <div class="wd-range-error" id="wd_range_error" role="alert"></div>
-        </div>
-        <div class="modal-footer border-0 pt-0">
-          <button type="button" class="btn btn-secondary flex-fill" data-bs-dismiss="modal">{{ _("Cancel") }}</button>
-          <button type="button" class="btn btn-success flex-fill" id="wd_range_apply">{{ _("Apply") }}</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <div class="modal fade" id="wd_move" tabindex="-1" aria-hidden="true" aria-labelledby="wd_move_title">
     <div class="modal-dialog modal-dialog-centered modal-sm">
       <div class="modal-content wd-unsaved-card">
@@ -2100,29 +2077,23 @@
   <!-- waiting overlay -->
   <script src="{{ url_for('static', filename='js/loader.js') }}"></script>
   <script>
-    // Rep range pop-up (#wd_range): tap a row's pill, pick a range from the
-    // dropdown or "Custom" (two numbers); Apply writes rmin_/rmax_ and the
-    // pill, and Save saves the plan. Untouched, a row keeps 8-12.
+    // Rep range in the exercise pop-up (#wd_picker): opening a row's name
+    // fills the dropdown with that row's range; a preset, or a valid
+    // "Custom" pair, is written into rmin_/rmax_ and the corner text at once,
+    // and Save saves the plan. Untouched, a row keeps 8-12.
     (function () {
-      const modalEl = document.getElementById("wd_range");
-      if (!modalEl || !window.bootstrap) return;
-      const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
       const select = document.getElementById("wd_range_select");
+      if (!select) return;
       const custom = document.getElementById("wd_range_custom");
       const minField = document.getElementById("wd_range_min");
       const maxField = document.getElementById("wd_range_max");
       const error = document.getElementById("wd_range_error");
-      const forLabel = document.getElementById("wd_range_for");
-      const now = document.getElementById("wd_range_now");
       const MSG_BAD = {{ _("Enter two whole numbers from 1 to 100, the first not bigger than the second.")|tojson }};
-      const MSG_PICK = {{ _("Choose a range")|tojson }};
-      const NOW = {{ _("Now")|tojson }};
-      const DEFAULT = {{ _("default")|tojson }};
-      let chip = null;
+      let tag = null;   // the row's corner text, [data-wd-range]
 
-      function fields(c) {
-        const key = c.dataset.wdRange;
-        const form = c.closest("form") || document;
+      function fields(t) {
+        const key = t.dataset.wdRange;
+        const form = t.closest("form") || document;
         return key.indexOf("new_") === 0
           ? [document.getElementById("new_rmin_" + key.slice(4)), document.getElementById("new_rmax_" + key.slice(4))]
           : [form.querySelector('[name="rmin_' + key + '"]'), form.querySelector('[name="rmax_' + key + '"]')];
@@ -2131,49 +2102,49 @@
         custom.classList.toggle("show", select.value === "custom");
         error.textContent = "";
       }
-      select.addEventListener("change", function () {
-        showCustom();
-        if (select.value === "custom") setTimeout(function () { minField.focus(); }, 50);
-      });
 
+      // Same click that opens the list (listener in the picker's script).
       document.addEventListener("click", function (e) {
-        const c = e.target.closest && e.target.closest(".wd-range-chip");
-        if (!c) return;
-        chip = c;
-        const [lo, hi] = fields(c).map(function (f) { return Number(f.value); });
-        const name = c.dataset.wdRangeFor
-          || (c.closest("td").querySelector(".wd-ex-name") || {}).textContent || "";
-        forLabel.textContent = name.trim();
-        now.textContent = NOW + ": " + lo + "–" + hi + (lo === 8 && hi === 12 ? " (" + DEFAULT + ")" : "");
+        const button = e.target.closest && e.target.closest("[data-wd-pick]");
+        if (!button) return;
+        tag = button.closest("td") && button.closest("td").querySelector("[data-wd-range]");
+        document.getElementById("wd_range").hidden = !tag;
+        if (!tag) return;
+        const [lo, hi] = fields(tag).map(function (f) { return Number(f.value); });
         minField.value = lo; maxField.value = hi;
         const preset = lo + "-" + hi;
-        select.value = Array.from(select.options).some(function (o) { return o.value === preset; }) ? preset
-          : "custom";
+        select.value = Array.from(select.options).some(function (o) { return o.value === preset; }) ? preset : "custom";
         showCustom();
-        modal.show();
       });
 
       function apply(lo, hi) {
+        if (!tag) return;
         if (!(Number.isInteger(lo) && Number.isInteger(hi) && lo >= 1 && hi <= 100 && lo <= hi)) {
           error.textContent = MSG_BAD;
           return;
         }
-        const [minInput, maxInput] = fields(chip);
+        error.textContent = "";
+        const [minInput, maxInput] = fields(tag);
+        if (Number(minInput.value) === lo && Number(maxInput.value) === hi) return;
         minInput.value = lo; maxInput.value = hi;
-        chip.querySelector(".wd-range-text").textContent = lo + "–" + hi;
+        tag.textContent = lo + "–" + hi;
         // The plan's Save turns green: the snapshot reads these fields.
         document.dispatchEvent(new Event("input"));
-        modal.hide();
       }
-      document.getElementById("wd_range_apply").addEventListener("click", function () {
-        if (!select.value) { error.textContent = MSG_PICK; return; }
-        if (select.value === "custom") { apply(Number(minField.value), Number(maxField.value)); return; }
+      select.addEventListener("change", function () {
+        showCustom();
+        if (select.value === "custom") { setTimeout(function () { minField.focus(); }, 50); return; }
         const parts = select.value.split("-").map(Number);
         apply(parts[0], parts[1]);
       });
+      function applyCustom() {
+        if (minField.value === "" || maxField.value === "") return;
+        apply(Number(minField.value), Number(maxField.value));
+      }
       [minField, maxField].forEach(function (f) {
+        f.addEventListener("change", applyCustom);
         f.addEventListener("keydown", function (e) {
-          if (e.key === "Enter") { e.preventDefault(); document.getElementById("wd_range_apply").click(); }
+          if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); applyCustom(); }
         });
       });
     })();
