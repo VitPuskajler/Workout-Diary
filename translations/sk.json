@@ -627,5 +627,7 @@
   "Rep range": "Rozsah opakovaní",
   "default": "predvolené",
   "Choose a range": "Vyber rozsah",
-  "Now": "Teraz"
+  "Now": "Teraz",
+  "Range": "Rozsah",
+  "1.5 min": "1,5 min"
 }

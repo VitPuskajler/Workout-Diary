@@ -225,7 +225,7 @@
     .wd-range-chip {
       position: absolute;
       right: .55rem;
-      bottom: .5rem;
+      bottom: .68rem;
       z-index: 2;
       pointer-events: none;
       width: 2.4rem;
@@ -238,10 +238,26 @@
 
     /* The rep range in #wd_picker: a dropdown of presets, "Custom" shows its
        own two numbers. */
-    #wd_range_select { width: auto; margin-left: auto; margin-right: .75rem; }
+    .wd-range-head { display: flex; flex-direction: column; align-items: center; margin: 0 .75rem 0 auto; }
+    .wd-range-head > span { font-size: .6rem; line-height: 1; color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .15rem; }
+    #wd_range_select { width: 4.9rem; padding-right: 1.5rem; background-position: right .4rem center; }
+    /* The whole "Filter by name…" fits: the group list takes only its room. */
+    #wd_picker_search::placeholder { font-size: .9rem; }
+    #wd_picker_group { max-width: 42%; }
     .wd-range-custom { display: none; align-items: center; justify-content: center; gap: .5rem; margin-bottom: .6rem; }
     .wd-range-custom.show { display: flex; }
     .wd-range-custom input { width: 5rem; text-align: center; font-size: 1.1rem; }
+    /* Sets / Pauses dropdowns: centred value, a small caret, room for "1,5 min". */
+    .wd-choice {
+      text-align: center;
+      text-align-last: center;
+      /* No caret: "1,5 min" needs the whole narrow cell, and the value reads
+         like the number field it replaced. A tap opens the list. */
+      padding: .375rem .1rem;
+      background-image: none !important;
+      white-space: nowrap;
+      overflow: hidden;
+    }
     .wd-ex-slot { position: relative; display: flex; flex: 1 1 0; min-width: 0; }
     .wd-ex-slot > .wd-range-chip { right: .1rem; bottom: .2rem; }
     .wd-range-error:empty { display: none; }
@@ -263,7 +279,9 @@
       /* A form field's height, so rows line up - in rem, not em: a name in
          a smaller font must not make its box (and its row) lower. */
       min-height: calc(1.5rem + .75rem + 2px);
-      padding: .3rem .5rem;
+      /* The name sits a little high: the rep range's grey text has the
+         bottom-right corner under it (same total height as .3rem/.3rem). */
+      padding: .15rem .5rem .45rem;
       border: 1px solid var(--bs-border-color);
       border-radius: var(--bs-border-radius);
       background: var(--bs-body-bg);
@@ -443,8 +461,14 @@
       }
 
       td.wd-row-extra input[name^="pauses_"],
-      td.wd-row-extra input[name^="new_pauses_"] {
+      td.wd-row-extra input[name^="new_pauses_"],
+      td.wd-row-extra select[data-wd-choice*="pauses_"] {
         min-width: 3.4rem;
+      }
+
+      /* "1,5 min" whole, at the 16px a phone needs to not zoom in. */
+      td.wd-row-extra select[data-wd-choice*="pauses_"] {
+        min-width: 4rem;
       }
 
       /* More of the narrow name column for the name itself, so fewer names
@@ -480,6 +504,29 @@
 </head>
 
 <body>
+  {# Sets / Pauses: a dropdown of a few presets and "Custom…". The number
+     itself stays in the plain field (name=...), which the server reads -
+     "Custom…" swaps the dropdown for that field to type into. A value that
+     is not a preset (5 sets, 45 s) shows in the dropdown as itself.
+     The add row's field is blank (the server's default) until a pick. #}
+  {% macro choice(name, value, presets, default, extra='', maxlength=3) %}
+    {% set shown = value if value not in (none, '') else default %}
+    {% set labels = {} %}
+    {% for v, label in presets %}{% set _x = labels.update({v: label}) %}{% endfor %}
+    <select class="form-select wd-choice {{ extra }}" data-wd-choice="{{ name }}" aria-label="{{ name }}">
+      {% for v, label in presets %}
+      <option value="{{ v }}"{% if shown == v %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+      {% if shown not in labels %}
+      <option value="{{ shown }}" selected data-wd-other>{{ shown }}{% if presets[-1][0] >= 60 %} s{% endif %}</option>
+      {% endif %}
+      <option value="custom">{{ _("Custom") }}…</option>
+    </select>
+    <input type="number" inputmode="numeric" name="{{ name }}" class="form-control text-center wd-choice-input {{ extra }}"
+      value="{{ value if value is not none else '' }}" placeholder="{{ default }}" maxlength="{{ maxlength }}" hidden />
+  {% endmacro %}
+  {% set SET_CHOICES = [(1, '1'), (2, '2'), (3, '3'), (4, '4')] %}
+  {% set PAUSE_CHOICES = [(60, '1 min'), (90, _('1.5 min')), (120, '2 min'), (180, '3 min')] %}
   <svg xmlns="http://www.w3.org/2000/svg" class="d-none">
     <symbol id="grip-lines" viewBox="0 0 16 16">
       <rect x="2" y="3.4" width="12" height="1.7" rx=".85"></rect>
@@ -708,12 +755,10 @@
                   <input type="hidden" name="rmax_{{ exe['id'] }}" value="{{ exe['rep_max'] }}" />
                 </td>
                 <td class="wd-row-extra">
-                  <input type="number" name="sets_{{ exe['id'] }}" class="form-control text-center"
-                    value="{{ exe['sets'] }}" />
+                  {{ choice("sets_" ~ exe['id'], exe['sets'], SET_CHOICES, 2) }}
                 </td>
                 <td class="wd-row-extra">
-                  <input type="number" name="pauses_{{ exe['id'] }}" class="form-control text-center"
-                    value="{{ exe['pauses'] }}" />
+                  {{ choice("pauses_" ~ exe['id'], exe['pauses'], PAUSE_CHOICES, 120) }}
                 </td>
                 <td class="wd-drag-cell wd-swipe-cell wd-edit-only align-middle">
                   <span class="wd-drag-handle" role="button" tabindex="-1"
@@ -758,12 +803,10 @@
                   <input type="hidden" name="new_rmax_{{ x }}" id="new_rmax_{{ x }}" value="12" />
                 </td>
                 <td class="col-2 wd-row-extra">
-                  <input type="number" name="new_sets_{{ x }}" class="form-control text-center bg-info-subtle" placeholder="2"
-                    maxlength="1" />
+                  {{ choice("new_sets_" ~ x, none, SET_CHOICES, 2, 'bg-info-subtle', 1) }}
                 </td>
                 <td class="col-2 wd-row-extra">
-                  <input type="number" name="new_pauses_{{ x }}" class="form-control text-center bg-info-subtle" placeholder="120"
-                    maxlength="3" />
+                  {{ choice("new_pauses_" ~ x, none, PAUSE_CHOICES, 120, 'bg-info-subtle') }}
                 </td>
               </tr>
             </tbody>
@@ -927,11 +970,11 @@
 
     // ----------------------------------------------------------------
     // Exercise names on one line, every row the same height: a name wider
-    // than its box is shown in a smaller font - step by step, down to 70 %.
+    // than its box is shown in a smaller font - step by step, down to 65 %.
     // Refitted whenever a box changes width (turning the phone, the Edit
     // mode's drag column coming and going) and after a pick.
     // ----------------------------------------------------------------
-    const NAME_MIN_SCALE = 0.7;
+    const NAME_MIN_SCALE = 0.65;
     const NAME_STEP = 0.05;
 
     // Too wide = the text is wider than the box's content area. Not
@@ -1631,6 +1674,8 @@
           {# The row's rep range. "Custom" shows two numbers under the header.
              A change is written into the row's rmin_/rmax_ fields at once;
              Save saves it with the rest of the plan. #}
+          <label class="wd-range-head" for="wd_range_select">
+            <span>{{ _("Range") }}</span>
           <select class="form-select form-select-sm" id="wd_range_select" aria-label="{{ _("Rep range") }}">
             <option value="" disabled>{{ _("Choose a range") }}</option>
             <option value="" hidden data-wd-other></option>
@@ -1639,6 +1684,7 @@
             {% endfor %}
             <option value="custom">{{ _("Custom") }}…</option>
           </select>
+          </label>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _("Close") }}"></button>
         </div>
         <div class="modal-body pt-2">
@@ -2070,6 +2116,58 @@
             busy = false;
             button.disabled = false;
           });
+      });
+    })();
+  </script>
+
+  <script>
+    // Sets / Pauses dropdowns (see the choice() macro): a pick goes into the
+    // row's field; "Custom…" shows that field to type into, and once it is
+    // left the dropdown comes back showing what was typed.
+    (function () {
+      const SEC = " s";
+      function fieldOf(select) { return select.parentElement.querySelector(".wd-choice-input"); }
+      function showValue(select, value) {
+        let other = select.querySelector("[data-wd-other]");
+        const known = Array.from(select.options).some(function (o) { return o !== other && o.value === value; });
+        if (!known) {
+          if (!other) {
+            other = document.createElement("option");
+            other.dataset.wdOther = "";
+            select.insertBefore(other, select.querySelector('option[value="custom"]'));
+          }
+          other.value = value;
+          other.textContent = value + (select.dataset.wdChoice.indexOf("pauses_") !== -1 ? SEC : "");
+        } else if (other) {
+          other.remove();
+        }
+        select.value = value;
+      }
+      document.addEventListener("change", function (e) {
+        const select = e.target.closest && e.target.closest("select.wd-choice");
+        if (!select) return;
+        const field = fieldOf(select);
+        if (select.value === "custom") {
+          select.hidden = true;
+          field.hidden = false;
+          field.focus();
+          if (field.select) field.select();
+          return;
+        }
+        field.value = select.value;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      document.addEventListener("focusout", function (e) {
+        const field = e.target.closest && e.target.closest(".wd-choice-input");
+        if (!field || field.hidden) return;
+        const select = field.parentElement.querySelector("select.wd-choice");
+        const n = parseInt(field.value, 10);
+        if (Number.isInteger(n) && n > 0) field.value = String(n);
+        else field.value = field.defaultValue;   // nothing usable typed: as it was
+        showValue(select, field.value || field.placeholder);
+        field.hidden = true;
+        select.hidden = false;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
       });
     })();
   </script>
