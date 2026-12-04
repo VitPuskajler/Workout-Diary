@@ -238,13 +238,12 @@
 
     /* The rep range in #wd_picker: a dropdown of presets, "Custom" shows its
        own two numbers. */
-    .wd-range-head { display: flex; flex-direction: column; align-items: center; margin: 0 .75rem 0 auto; }
-    .wd-range-head > span { font-size: .6rem; line-height: 1; color: var(--bs-secondary-color); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .15rem; }
-    #wd_range_select { width: 4.9rem; padding-right: 1.5rem; background-position: right .4rem center; }
+    /* The groups and the range dropdowns: one width, one column. */
+    .wd-pick-side { flex: 0 0 42%; width: 42%; }
     /* The whole "Filter by name…" fits: the group list takes only its room. */
     #wd_picker_search::placeholder { font-size: .9rem; }
-    #wd_picker_group { max-width: 42%; }
-    .wd-range-custom { display: none; align-items: center; justify-content: center; gap: .5rem; margin-bottom: .6rem; }
+
+    .wd-range-custom { display: none; align-items: center; justify-content: center; gap: .5rem; margin-top: .6rem; }
     .wd-range-custom.show { display: flex; }
     .wd-range-custom input { width: 5rem; text-align: center; font-size: 1.1rem; }
     /* Sets / Pauses dropdowns: centred value, a small caret, room for "1,5 min". */
@@ -1669,24 +1668,32 @@
       <div class="modal-content">
         <div class="modal-header">
           <h5 class="modal-title" id="wd_picker_title">{{ _("Choose exercise") }}</h5>
-          {# The row's rep range. "Custom" shows two numbers under the header.
-             A change is written into the row's rmin_/rmax_ fields at once;
-             Save saves it with the rest of the plan. #}
-          <label class="wd-range-head" for="wd_range_select">
-            <span>{{ _("Range") }}</span>
-          <select class="form-select form-select-sm" id="wd_range_select" aria-label="{{ _("Rep range") }}">
-            <option value="" disabled>{{ _("Choose a range") }}</option>
-            <option value="" hidden data-wd-other></option>
-            {% for lo, hi in [(1, 3), (3, 5), (5, 8), (8, 12)] %}
-            <option value="{{ lo }}-{{ hi }}">{{ lo }}–{{ hi }}</option>
-            {% endfor %}
-            <option value="custom">{{ _("Custom") }}…</option>
-          </select>
-          </label>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _("Close") }}"></button>
         </div>
         <div class="modal-body pt-2">
-          <div id="wd_range">
+          <div class="d-flex gap-2 mb-2 sticky-top bg-body pt-1 pb-2">
+            <input type="search" class="form-control" id="wd_picker_search" autocomplete="off"
+              placeholder="{{ _("Filter by name…") }}" aria-label="{{ _("Filter by name…") }}">
+            <select class="form-select wd-pick-side" id="wd_picker_group" aria-label="{{ _("Muscle group") }}">
+              <option value="">{{ _("All groups") }}</option>
+            </select>
+          </div>
+          {# The row's rep range, under the search: the label, and the dropdown
+             as wide as the groups one above it. "Custom" shows two numbers
+             under it. A change is written into the row's rmin_/rmax_ fields
+             at once; Save saves it with the rest of the plan. #}
+          <div id="wd_range" class="mb-2">
+            <div class="d-flex gap-2 align-items-center">
+              <label for="wd_range_select" class="flex-grow-1 mb-0 text-body-secondary">{{ _("Rep range") }}</label>
+              <select class="form-select wd-pick-side" id="wd_range_select">
+                <option value="" disabled>{{ _("Choose a range") }}</option>
+                <option value="" hidden data-wd-other></option>
+                {% for lo, hi in [(1, 3), (3, 5), (5, 8), (8, 12)] %}
+                <option value="{{ lo }}-{{ hi }}">{{ lo }}–{{ hi }}</option>
+                {% endfor %}
+                <option value="custom">{{ _("Custom") }}…</option>
+              </select>
+            </div>
             <div class="wd-range-custom" id="wd_range_custom">
               <input type="number" inputmode="numeric" min="1" max="100" class="form-control" id="wd_range_min" aria-label="{{ _("From") }}" placeholder="{{ _("From") }}">
               <span>–</span>
@@ -1695,14 +1702,8 @@
             </div>
             <div class="wd-range-error" id="wd_range_error" role="alert"></div>
           </div>
-          <div class="d-flex gap-2 mb-2 sticky-top bg-body pt-1 pb-2">
-            <input type="search" class="form-control" id="wd_picker_search" autocomplete="off"
-              placeholder="{{ _("Filter by name…") }}" aria-label="{{ _("Filter by name…") }}">
-            <select class="form-select w-auto" id="wd_picker_group" aria-label="{{ _("Muscle group") }}">
-              <option value="">{{ _("All groups") }}</option>
-            </select>
-          </div>
-          <p class="text-body-secondary small mb-2" id="wd_picker_count"></p>
+          {# The count is no longer shown; the list's script still writes it. #}
+          <p class="d-none" id="wd_picker_count"></p>
           <div class="list-group wd-catalog" id="wd_picker_list"></div>
         </div>
       </div>
