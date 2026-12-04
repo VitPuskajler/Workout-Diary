@@ -1800,32 +1800,74 @@ class WorkoutManagement:
 
     # Modify sets which user already saved
     def modify_set(self, submitted_data):
-        for key, value in submitted_data.items():
+        """Edits to the sets already logged, from the set table on Training
+        Session and Intuitive Training: update_<field>_<entry_id>.
+
+        Kg / Reps / RPE / Band show the logged value as the placeholder only,
+        so an empty field keeps it and a typed number replaces it.
+
+        The note is in its field itself, to change or add to, and
+        note_was_<entry_id> is the note as the page showed it. Only a note that
+        differs from that is saved: emptied, the note goes; untouched, it never
+        overwrites a newer edit (made on /progress in another tab, say). A page
+        from before note_was_ - still open on a phone over a deploy - had the
+        note as the placeholder, so there an empty field keeps it as before.
+
+        Only the user's own sets: the ids come from the form."""
+        entry_ids = set()
+        for key in submitted_data:
             if key.startswith("update_"):
-                entry_id = key.split("_")[-1]
+                try:
+                    entry_ids.add(int(key.rsplit("_", 1)[-1]))
+                except ValueError:
+                    continue
+        if not entry_ids:
+            return
 
-                # "82,5" from a phone's comma keypad means 82.5.
-                reps = (submitted_data.get(f"update_reps_{entry_id}") or "").replace(",", ".") or None
-                weight = (submitted_data.get(f"update_weight_{entry_id}") or "").replace(",", ".") or None
-                rpe = (submitted_data.get(f"update_rpe_{entry_id}") or "").replace(",", ".") or None
-                notes = submitted_data.get(f"update_notes_{entry_id}", None)
-                band = (submitted_data.get(f"update_band_{entry_id}") or "").replace(",", ".") or None
+        def note_text(value):
+            # A textarea sends its line breaks as \r\n.
+            return (value or "").replace("\r\n", "\n").strip()
 
-                entry = db.session.get(ExerciseEntries, entry_id)
-                if value and entry:
-                    try:
-                        entry.reps = reps if reps else entry.reps
-                        entry.weight = weight if weight else entry.weight
-                        entry.rpe = rpe if rpe else entry.rpe
-                        entry.notes = notes if notes else entry.notes
-                        if band is not None:
-                            # 0 takes the band off the set
-                            entry.band_kg = float(band) or None
+        entries = (
+            db.session.query(ExerciseEntries)
+            .join(Sessions, ExerciseEntries.session_id == Sessions.session_id)
+            .filter(
+                ExerciseEntries.entry_id.in_(entry_ids),
+                Sessions.user_id == self.current_user_id_db(),
+            )
+            .all()
+        )
+        for entry in entries:
+            entry_id = entry.entry_id
+            # "82,5" from a phone's comma keypad means 82.5.
+            reps = (submitted_data.get(f"update_reps_{entry_id}") or "").replace(",", ".") or None
+            weight = (submitted_data.get(f"update_weight_{entry_id}") or "").replace(",", ".") or None
+            rpe = (submitted_data.get(f"update_rpe_{entry_id}") or "").replace(",", ".") or None
+            band = (submitted_data.get(f"update_band_{entry_id}") or "").replace(",", ".") or None
 
-                        db.session.commit()
-                    except Exception as e:
-                        print(f"Changing your set data failed because of {e}")
-                        db.session.rollback()
+            notes = None  # None: the note stays as it is
+            if f"update_notes_{entry_id}" in submitted_data:
+                typed = note_text(submitted_data[f"update_notes_{entry_id}"])
+                shown = submitted_data.get(f"note_was_{entry_id}")
+                if shown is None:
+                    notes = typed or None
+                elif typed != note_text(shown):
+                    notes = typed  # "" - no note, as a set logged without one
+
+            try:
+                entry.reps = reps if reps else entry.reps
+                entry.weight = weight if weight else entry.weight
+                entry.rpe = rpe if rpe else entry.rpe
+                if notes is not None:
+                    entry.notes = notes
+                if band is not None:
+                    # 0 takes the band off the set
+                    entry.band_kg = float(band) or None
+
+                db.session.commit()
+            except Exception as e:
+                print(f"Changing your set data failed because of {e}")
+                db.session.rollback()
 
     # Ownership-checked single-entry save for the /progress inline editor.
     # Unlike modify_set (used by /training_session's bulk form), this is

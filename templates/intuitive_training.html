@@ -378,8 +378,11 @@
                     <td><input type="text" inputmode="decimal" autocomplete="off" data-wd-number="decimal" data-min="0" data-max="10" data-step="0.5" class="form-control text-center" name="update_rpe_{{ set.entry_id }}"
                         placeholder="{{set.rpe}}" /></td>
 
-                    <td><textarea rows="1" class="form-control text-center" data-note
-                        name="update_notes_{{ set.entry_id }}" placeholder="{{set.notes}}"></textarea>
+                    {# The note in the field itself, to change or add to; note_was_
+                       is the note as shown, so only an edit is saved (modify_set). #}
+                    <td><textarea rows="1" class="form-control text-center wd-note-logged" data-note autocomplete="off"
+                        name="update_notes_{{ set.entry_id }}">{{ set.notes or '' }}</textarea>
+                      <input type="hidden" name="note_was_{{ set.entry_id }}" value="{{ set.notes or '' }}">
                       {% if set_gaps.get(set.entry_id) %}<div class="wd-set-gap" title="{{ _("Since the previous set") }}">{{ set_gaps[set.entry_id] }}</div>{% endif %}
                       </td>
 

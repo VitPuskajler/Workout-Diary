@@ -70,19 +70,19 @@
       // generic "..." hint on a genuinely blank note (the brand new set's
       // empty row) - that stays centred, matching the closed state's look.
       //
-      // An EXISTING set's note is a different case even though its field is
-      // also technically empty: the old note text lives in placeholder=,
-      // not value= (same pattern as the Kg/Reps/RPE fields - leave it alone
-      // and the old value is kept, type something and it's replaced). That
-      // placeholder is real content, not a blank-slate hint, so it must
-      // stay left-aligned like typed text does - a plain :placeholder-shown
-      // match cannot tell "..." apart from that and centred it too, which is
-      // exactly what put the caret on an empty field slap in the middle of
-      // a previous note. The literal [placeholder="..."] match is what
-      // actually narrows this to the blank-slate case alone.
+      // The new set's hint is often real content, not "...": a note logged
+      // before. That stays left-aligned like typed text - a plain
+      // :placeholder-shown match cannot tell "..." apart from it and centred
+      // it too, which put the caret slap in the middle of the old note. The
+      // literal [placeholder="..."] match narrows this to the blank-slate
+      // case alone.
       SEL + ".wd-note-open{cursor:text;white-space:pre-wrap;overflow-y:auto;" +
         "line-height:1.3;text-align:left!important}" +
       SEL + ".wd-note-open[placeholder=\"...\"]:placeholder-shown{text-align:center!important}" +
+      // A logged set's note is in the field itself (value=, to change or add
+      // to - see modify_set), not in placeholder= like its Kg / Reps / RPE.
+      // Closed, it keeps the placeholder grey of those, as it always looked.
+      SEL + ".wd-note-logged:not(.wd-note-open){color:var(--bs-secondary-color)}" +
       SEL + ".wd-note-open{position:absolute;z-index:3;background:#fff;border:" + EDGE + "}" +
       "td.wd-note-open{position:relative}";
     document.head.appendChild(css);
@@ -96,6 +96,10 @@
 
     ["top", "left", "width"].forEach(function (side) { closing.style[side] = ""; });
     if (notesTd) { notesTd.classList.remove("wd-note-open"); }
+    // Back to the note's start: the caret was left at its end, and the one
+    // closed line would otherwise show wherever that had scrolled to.
+    closing.scrollTop = 0;
+    closing.scrollLeft = 0;
 
     field = null;
     notesTd = null;
