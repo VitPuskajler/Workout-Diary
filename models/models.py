@@ -292,6 +292,13 @@ BODY_MEASUREMENTS = (
     "biceps_left", "biceps_right", "thigh_left", "thigh_right",
     "calf_left", "calf_right", "body_fat",
 )
+# Measured either relaxed or flexed - the user picks which each time, and a
+# value is only ever compared with one taken the same way. The rest (neck,
+# chest, waist...) are always measured relaxed.
+FLEXABLE_MEASUREMENTS = (
+    "biceps_left", "biceps_right", "thigh_left", "thigh_right",
+    "calf_left", "calf_right",
+)
 
 
 class BodyMeasurement(db.Model):
@@ -312,11 +319,20 @@ class BodyMeasurement(db.Model):
     calf_left = Column(Float, nullable=True)
     calf_right = Column(Float, nullable=True)
     body_fat = Column(Float, nullable=True)
+    # The fields measured flexed, comma-separated ("biceps_left,calf_right");
+    # every other value was relaxed. Only FLEXABLE_MEASUREMENTS can be here.
+    # Column added by temp/add_flexed_column.py.
+    flexed = Column(String(200), nullable=True)
 
     def values(self):
         """{field: value} for the measurements taken, in BODY_MEASUREMENTS order."""
         return {name: getattr(self, name) for name in BODY_MEASUREMENTS
                 if getattr(self, name) is not None}
+
+    def flexed_fields(self):
+        """The fields measured flexed, in BODY_MEASUREMENTS order."""
+        chosen = set((self.flexed or "").split(","))
+        return [name for name in FLEXABLE_MEASUREMENTS if name in chosen]
 
 
 # 11. Creatine - one row per user per day it was taken (no row = not taken),

@@ -54,16 +54,9 @@
            are not. */
         .wd-delta-none { color: var(--bs-secondary-color); }
 
-        /* Two inputs a row on a phone too - twelve stacked fields is a long scroll. */
-        .wd-measure-grid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: .5rem .75rem;
-        }
-
         /* The latest value as a hint - light, so it never reads as filled in. */
-        .wd-measure-grid input::placeholder,
-        #weightValue::placeholder {
+        #weightValue::placeholder,
+        .wd-pop-input::placeholder {
             color: #c4c8cc;
         }
 
@@ -87,9 +80,145 @@
             vertical-align: middle;
         }
 
-        .wd-measure-grid .form-text {
-            font-size: .72rem;
-            margin-top: .1rem;
+        /* Measurements: the anatomy figure with a bubble per body part on
+           each side, a line from each to its spot (bodyChart.js places them). */
+        .wd-measure-date {
+            width: 9.5rem;
+        }
+
+        .wd-figure {
+            position: relative;
+            height: 430px;
+            margin: 0 -.25rem;
+        }
+
+        .wd-figure-img {
+            position: absolute;
+            height: calc(100% - 4px);
+            width: auto;
+            top: 2px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .wd-figure-lines {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .wd-chip {
+            position: absolute;
+            z-index: 2;
+            width: 76px;
+            padding: 3px 6px 4px;
+            border: 1px solid var(--bs-border-color);
+            border-radius: .5rem;
+            background: var(--bs-body-bg);
+            line-height: 1.1;
+            text-align: left;
+            transform: translateY(-50%);
+        }
+
+        .wd-chip-static {
+            position: static;
+            transform: none;
+        }
+
+        .wd-chip .wd-chip-name {
+            display: block;
+            font-size: .64rem;
+            color: var(--bs-secondary-color);
+            white-space: nowrap;
+        }
+
+        .wd-chip .wd-chip-value {
+            display: block;
+            font-size: .9rem;
+            font-weight: 600;
+            color: #adb5bd;
+            white-space: nowrap;
+        }
+
+        .wd-chip .wd-chip-value small {
+            font-size: .6rem;
+            font-weight: 500;
+        }
+
+        .wd-chip .wd-chip-delta {
+            font-size: .56rem;
+            font-weight: 500;
+            color: var(--bs-secondary-color);
+            margin-left: 2px;
+        }
+
+        .wd-chip.filled {
+            border-color: #0d6efd;
+        }
+
+        .wd-chip.filled .wd-chip-value {
+            color: #0d6efd;
+        }
+
+        .wd-chip.active {
+            border-color: #0d6efd;
+            box-shadow: 0 0 0 .2rem rgba(13, 110, 253, .25);
+        }
+
+        /* The pop-up for one body part, over the figure. */
+        .wd-pop-backdrop {
+            position: absolute;
+            inset: 0;
+            z-index: 5;
+            background: rgba(0, 0, 0, .45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: var(--bs-border-radius);
+        }
+
+        .wd-pop {
+            background: var(--bs-body-bg);
+            border-radius: .75rem;
+            width: min(290px, calc(100% - 1.5rem));
+            padding: .9rem 1rem 1rem;
+            box-shadow: 0 .5rem 2rem rgba(0, 0, 0, .3);
+        }
+
+        .wd-pop-hint {
+            font-size: .78rem;
+            color: var(--bs-secondary-color);
+            text-align: center;
+            min-height: 2.4em;
+        }
+
+        .wd-pop-input {
+            width: 110px;
+            font-size: 1.6rem;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .wd-pop-delta {
+            font-size: .78rem;
+            color: #0d6efd;
+            text-align: center;
+        }
+
+        .wd-pop-last {
+            font-size: .78rem;
+            text-align: center;
+        }
+
+        .wd-pop-fixed {
+            font-size: .78rem;
+            text-align: center;
+            background: var(--bs-tertiary-bg);
+            border-radius: .375rem;
+            padding: .4rem;
         }
     </style>
   {% include "partials/_js_translations.html" %}
@@ -306,44 +435,73 @@
         </div>
     </div>
 
-    <!-- Log body measurements. Placeholders show the latest value of each. -->
+    <!-- Log body measurements: tap a body part on the figure, type its value
+         in the pop-up (relaxed or flexed for biceps, thighs, calves). The
+         figure, the bubbles and the pop-up are drawn by bodyChart.js; the
+         form posts the hidden fields below. -->
     <div class="modal fade" id="measureModal" tabindex="-1" aria-labelledby="measureModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
-                <form method="post" action="{{ url_for('save_body_measurements') }}" class="d-flex flex-column overflow-hidden"
-                    id="measureForm">
+                <form method="post" action="{{ url_for('save_body_measurements') }}" id="measureForm">
                     {# Only reachable from Log today: closing or saving goes back there (bodyChart.js). #}
                     <input type="hidden" name="return_to" value="today">
-                    <div class="modal-header">
+                    {% for field in fields %}
+                    <input type="hidden" name="{{ field.name }}" class="js-measure" data-field="{{ field.name }}">
+                    {% if field.hint_flexed %}
+                    <input type="hidden" name="{{ field.name }}_flexed" data-flexed="{{ field.name }}">
+                    {% endif %}
+                    {% endfor %}
+                    <div class="modal-header py-2 gap-2">
                         <h5 class="modal-title" id="measureModalLabel">{{ _("Measurements") }}</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _("Close") }}"></button>
+                        <input type="date" class="form-control form-control-sm ms-auto js-today wd-measure-date"
+                            id="measureDate" name="measured_on" required aria-label="{{ _("Date") }}">
+                        <button type="button" class="btn-close m-0" data-bs-dismiss="modal" aria-label="{{ _("Close") }}"></button>
                     </div>
-                    <div class="modal-body">
-                        <div class="mb-3">
-                            <label for="measureDate" class="form-label">{{ _("Date") }}</label>
-                            <input type="date" class="form-control js-today" id="measureDate" name="measured_on" required>
+                    <div class="modal-body pt-2 pb-2">
+                        {# Anatomy figure: Mikael Häggström, "Muscles anterior",
+                           Wikimedia Commons, public domain - the superficial
+                           half mirrored, white made transparent. #}
+                        <div class="wd-figure" id="measureFigure">
+                            <svg class="wd-figure-lines" aria-hidden="true"></svg>
+                            <img src="{{ url_for('static', filename='pictures/body_anatomy.webp') }}" alt=""
+                                class="wd-figure-img" width="820" height="1562">
                         </div>
-                        <p class="small text-body-secondary">
-                            {{ _("In cm. Fill in only what you measured.") }}
-                            {{ _("Same tape, same spot, same time of day - ideally in the morning.") }}
-                        </p>
-                        <div class="wd-measure-grid">
-                            {% for name, label, hint in fields %}
-                            <div>
-                                <label for="m_{{ name }}" class="form-label small mb-1">
-                                    {{ label }} ({{ '%' if name == 'body_fat' else 'cm' }})</label>
-                                <input type="text" inputmode="decimal" class="form-control form-control-sm js-measure"
-                                    id="m_{{ name }}" name="{{ name }}" data-field="{{ name }}"
-                                    pattern="[0-9]+([.,][0-9]+)?" autocomplete="off">
-                                <div class="form-text">{{ hint }}</div>
-                            </div>
-                            {% endfor %}
-                        </div>
-                        <div class="form-text mt-3">{{ _("An entry for the same day is overwritten.") }}</div>
+                        <div class="d-flex justify-content-center mt-1" id="measureExtra"></div>
+                        <p class="small text-body-secondary text-center mb-0 mt-2" id="measureNote"></p>
+
                     </div>
-                    <div class="modal-footer">
+                    <div class="modal-footer py-2">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ _("Cancel") }}</button>
                         <button type="submit" class="btn btn-primary">{{ _("Save") }}</button>
+                    </div>
+                    {# One body part: its value, relaxed or flexed. #}
+                    <div class="wd-pop-backdrop d-none" id="measurePop">
+                        <div class="wd-pop" role="dialog" aria-modal="true" aria-labelledby="measurePopTitle">
+                            <div class="d-flex align-items-center mb-2">
+                                <h6 class="mb-0 fw-semibold" id="measurePopTitle"></h6>
+                                <button type="button" class="btn-close ms-auto js-pop-close" aria-label="{{ _("Close") }}"></button>
+                            </div>
+                            <div class="btn-group w-100 mb-2" role="group" id="measurePopState"
+                                aria-label="{{ _("Relaxed or flexed") }}">
+                                <input type="radio" class="btn-check" name="pop_state" id="popRelaxed" value="relaxed">
+                                <label class="btn btn-outline-primary" for="popRelaxed">{{ _("Relaxed") }}</label>
+                                <input type="radio" class="btn-check" name="pop_state" id="popFlexed" value="flexed">
+                                <label class="btn btn-outline-primary" for="popFlexed">{{ _("Flexed") }}</label>
+                            </div>
+                            <div class="wd-pop-fixed mb-2" id="measurePopFixed">{{ _("Always relaxed") }}</div>
+                            <div class="wd-pop-hint" id="measurePopHint"></div>
+                            <div class="d-flex align-items-center justify-content-center gap-2 my-2">
+                                <input type="text" inputmode="decimal" class="form-control wd-pop-input" id="measurePopInput"
+                                    autocomplete="off" aria-labelledby="measurePopTitle">
+                                <span id="measurePopUnit"></span>
+                            </div>
+                            <div class="wd-pop-delta" id="measurePopDelta">&nbsp;</div>
+                            <div class="wd-pop-last" id="measurePopLast"></div>
+                            <div class="d-flex gap-2 mt-3">
+                                <button type="button" class="btn btn-outline-secondary flex-fill js-pop-clear">{{ _("Clear") }}</button>
+                                <button type="button" class="btn btn-primary flex-fill js-pop-ok">OK</button>
+                            </div>
+                        </div>
                     </div>
                 </form>
             </div>

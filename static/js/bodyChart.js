@@ -178,11 +178,284 @@
     openToday();
   }
   var latest = measurements.length ? measurements[measurements.length - 1] : null;
-  if (latest) {
-    document.querySelectorAll(".js-measure").forEach(function (input) {
-      var value = latest.values[input.dataset.field];
-      if (value !== undefined) input.placeholder = number(value);
+
+  // ---- Measurements: the figure, its bubbles and the pop-up ----------------
+  // A bubble per body part beside the anatomy figure, a line from it to its
+  // spot. Gray: the last value before the chosen day. Blue: typed in for that
+  // day (with the change since the last one taken the same way - relaxed or
+  // flexed). Tapping one opens #measurePop; the form posts the hidden
+  // .js-measure / [data-flexed] inputs.
+  var FIGURE_W = 820, FIGURE_H = 1562;            // static/pictures/body_anatomy.webp
+  var SPOTS = {                                   // [x, y] on the picture, side of the bubble
+    neck: [411, 210, "L"], chest: [324, 354, "L"], biceps_left: [207, 456, "L"],
+    waist: [312, 576, "L"], thigh_left: [342, 870, "L"], calf_left: [336, 1230, "L"],
+    shoulders: [636, 324, "R"], biceps_right: [612, 456, "R"], hips: [528, 720, "R"],
+    thigh_right: [477, 870, "R"], calf_right: [483, 1230, "R"],
+  };
+  var CHIP_W = 76;
+  var fieldByName = {};
+  data.fields.forEach(function (field) { fieldByName[field.name] = field; });
+  measurements.forEach(function (m, i) {
+    var flexed = {};
+    (data.measurements[i].flexed || []).forEach(function (name) { flexed[name] = true; });
+    m.flexed = flexed;
+  });
+
+  var measureModalEl = document.getElementById("measureModal");
+  var figure = document.getElementById("measureFigure");
+  var measureDate = document.getElementById("measureDate");
+  var pop = document.getElementById("measurePop");
+  var typed = {};                                 // field -> {value, flexed} for the chosen day
+  var popField = null;
+
+  function stateOf(flexed) { return flexed ? "flexed" : "relaxed"; }
+
+  // The newest value of `name` from before `day` - taken flexed / relaxed, or
+  // either when `flexed` is null. {value, x, flexed} or null.
+  function lastBefore(day, name, flexed) {
+    for (var i = measurements.length - 1; i >= 0; i--) {
+      var m = measurements[i];
+      if (m.x >= day || m.values[name] === undefined) continue;
+      if (flexed !== null && !!m.flexed[name] !== flexed) continue;
+      return { value: m.values[name], x: m.x, flexed: !!m.flexed[name] };
+    }
+    return null;
+  }
+
+  function chosenDay() {
+    return measureDate && measureDate.value ? parseDay(measureDate.value) : parseDay(isoToday());
+  }
+
+  // What the chosen day already has - saving replaces the whole day, so it
+  // starts from that, and only what is changed changes.
+  function loadDay() {
+    typed = {};
+    var day = chosenDay();
+    measurements.forEach(function (m) {
+      if (m.x !== day) return;
+      Object.keys(m.values).forEach(function (name) {
+        typed[name] = { value: m.values[name], flexed: !!m.flexed[name] };
+      });
     });
+  }
+
+  function syncInputs() {
+    document.querySelectorAll(".js-measure").forEach(function (input) {
+      var entry = typed[input.dataset.field];
+      input.value = entry ? number(entry.value) : "";
+    });
+    document.querySelectorAll("[data-flexed]").forEach(function (input) {
+      var entry = typed[input.dataset.flexed];
+      input.value = entry && entry.flexed ? "1" : "";
+    });
+  }
+
+  function signed(diff) {
+    diff = Math.round(diff * 10) / 10;
+    return (diff > 0 ? "+" : diff < 0 ? "−" : "±") + number(Math.abs(diff));
+  }
+
+  function chip(name) {
+    var field = fieldByName[name];
+    var day = chosenDay();
+    var entry = typed[name];
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "wd-chip" + (entry ? " filled" : "") + (name === popField ? " active" : "");
+    button.dataset.field = name;
+    var label = document.createElement("span");
+    label.className = "wd-chip-name";
+    label.textContent = field.short;
+    var value = document.createElement("span");
+    value.className = "wd-chip-value";
+    var last = lastBefore(day, name, entry ? entry.flexed : null);
+    var shown = entry ? entry.value : last ? last.value : null;
+    value.textContent = shown === null ? "–" : number(shown);
+    var unit = document.createElement("small");
+    unit.textContent = " " + field.unit;
+    if (shown !== null) value.appendChild(unit);
+    if (entry && last) {
+      var change = document.createElement("span");
+      change.className = "wd-chip-delta";
+      change.textContent = signed(entry.value - last.value);
+      value.appendChild(change);
+    }
+    button.appendChild(label);
+    button.appendChild(value);
+    button.setAttribute("aria-label", field.label + (shown === null ? "" : ", " + number(shown) + " " + field.unit));
+    button.addEventListener("click", function () { openPop(name); });
+    return button;
+  }
+
+  function drawFigure() {
+    if (!figure) return;
+    var width = figure.clientWidth, height = figure.clientHeight;
+    if (!width) return;                           // the popup is still hidden
+    var scale = Math.min((width - 2 * CHIP_W - 2) / FIGURE_W, (height - 4) / FIGURE_H);
+    var left = (width - FIGURE_W * scale) / 2, top = (height - FIGURE_H * scale) / 2;
+    var img = figure.querySelector(".wd-figure-img");
+    img.style.width = FIGURE_W * scale + "px";
+    img.style.height = FIGURE_H * scale + "px";
+    img.style.top = top + "px";
+    figure.querySelectorAll(".wd-chip").forEach(function (old) { old.remove(); });
+    var lines = "";
+    ["L", "R"].forEach(function (side) {
+      var names = Object.keys(SPOTS).filter(function (name) { return SPOTS[name][2] === side; });
+      names.forEach(function (name, i) {
+        var y = 30 + i * (height - 60) / (names.length - 1);
+        var spotX = left + SPOTS[name][0] * scale, spotY = top + SPOTS[name][1] * scale;
+        var edge = side === "L" ? CHIP_W : width - CHIP_W;
+        var on = !!typed[name] || name === popField;
+        var colour = on ? "#0d6efd" : "#adb5bd";
+        lines += '<line x1="' + edge + '" y1="' + y + '" x2="' + spotX + '" y2="' + spotY +
+                 '" stroke="' + colour + '" stroke-width="' + (name === popField ? 1.6 : 1) + '"' +
+                 (on ? "" : ' stroke-dasharray="3 2"') + "/>" +
+                 '<circle cx="' + spotX + '" cy="' + spotY + '" r="' + (name === popField ? 5 : 3.4) +
+                 '" fill="' + colour + '" stroke="#fff" stroke-width="1.2"/>';
+        var button = chip(name);
+        button.style.top = y + "px";
+        button.style[side === "L" ? "left" : "right"] = "0";
+        figure.appendChild(button);
+      });
+    });
+    figure.querySelector(".wd-figure-lines").innerHTML = lines;
+
+    var extra = document.getElementById("measureExtra");
+    extra.textContent = "";
+    var fat = chip("body_fat");
+    fat.classList.add("wd-chip-static");
+    extra.appendChild(fat);
+
+    var count = Object.keys(typed).length;
+    document.getElementById("measureNote").textContent = count
+      ? wdT("{count} of {total} measured").replace("{count}", count).replace("{total}", data.fields.length)
+      : wdT("Tap a body part. Gray: the last value.");
+  }
+
+  // ---- the pop-up for one body part ----
+  var popInput = document.getElementById("measurePopInput");
+
+  function popFlexed() {
+    var flexedRadio = document.getElementById("popFlexed");
+    return !!fieldByName[popField].hint_flexed && flexedRadio.checked;
+  }
+
+  function parseTyped(text) {
+    text = (text || "").trim().replace(",", ".");
+    if (!text) return null;
+    return /^[0-9]+(\.[0-9]+)?$/.test(text) ? parseFloat(text) : NaN;
+  }
+
+  // Hint, placeholder, change and the last values - for the state picked.
+  function refreshPop() {
+    var field = fieldByName[popField];
+    var flexed = popFlexed();
+    var day = chosenDay();
+    document.getElementById("measurePopHint").textContent = flexed ? field.hint_flexed : field.hint;
+    var same = lastBefore(day, popField, field.hint_flexed ? flexed : null);
+    var other = field.hint_flexed ? lastBefore(day, popField, !flexed) : null;
+    popInput.placeholder = same ? number(same.value) : "";
+    var lastText = "";
+    if (same) {
+      var when = new Date(same.x);
+      lastText = (field.hint_flexed ? (flexed ? wdT("Last flexed") : wdT("Last relaxed")) : wdT("Last")) +
+                 ": " + number(same.value) + "\u00a0" + field.unit +
+                 " (" + when.getDate() + ".\u00a0" + (when.getMonth() + 1) + ".)";
+    } else {
+      lastText = field.hint_flexed ? (flexed ? wdT("Never measured flexed") : wdT("Never measured relaxed"))
+                                   : wdT("Not measured yet");
+    }
+    if (other) {
+      lastText += " · " + (flexed ? wdT("relaxed") : wdT("flexed")) + "\u00a0" + number(other.value) + "\u00a0" + field.unit;
+    }
+    document.getElementById("measurePopLast").textContent = lastText;
+    var value = parseTyped(popInput.value);
+    document.getElementById("measurePopDelta").textContent =
+      same && value !== null && !isNaN(value) ? signed(value - same.value) + " " + field.unit : " ";
+    popInput.classList.remove("is-invalid");
+  }
+
+  function openPop(name) {
+    var field = fieldByName[name];
+    var last = lastBefore(chosenDay(), name, null);
+    var entry = typed[name];
+    popField = name;
+    document.getElementById("measurePopTitle").textContent = field.short;
+    document.getElementById("measurePopUnit").textContent = field.unit;
+    var flexable = !!field.hint_flexed;
+    document.getElementById("measurePopState").classList.toggle("d-none", !flexable);
+    document.getElementById("measurePopFixed").classList.toggle("d-none", flexable || name === "body_fat");
+    // Starts as typed for this day, else as it was measured last time.
+    var flexed = entry ? entry.flexed : last ? last.flexed : false;
+    document.getElementById("popFlexed").checked = flexed;
+    document.getElementById("popRelaxed").checked = !flexed;
+    popInput.value = entry ? number(entry.value) : "";
+    refreshPop();
+    pop.classList.remove("d-none");
+    drawFigure();
+    popInput.focus();
+  }
+
+  function closePop() {
+    pop.classList.add("d-none");
+    popField = null;
+    drawFigure();
+  }
+
+  if (pop) {
+    pop.querySelectorAll("[name=pop_state]").forEach(function (radio) {
+      radio.addEventListener("change", refreshPop);
+    });
+    popInput.addEventListener("input", refreshPop);
+    pop.querySelector(".js-pop-ok").addEventListener("click", function () {
+      var value = parseTyped(popInput.value);
+      if (value !== null && (isNaN(value) || value <= 0)) {
+        popInput.classList.add("is-invalid");
+        popInput.focus();
+        return;
+      }
+      if (value === null) delete typed[popField];
+      else typed[popField] = { value: Math.round(value * 10) / 10, flexed: popFlexed() };
+      syncInputs();
+      closePop();
+    });
+    pop.querySelector(".js-pop-clear").addEventListener("click", function () {
+      delete typed[popField];
+      syncInputs();
+      closePop();
+    });
+    pop.querySelector(".js-pop-close").addEventListener("click", closePop);
+    pop.addEventListener("click", function (event) { if (event.target === pop) closePop(); });
+    popInput.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        pop.querySelector(".js-pop-ok").click();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();                  // only the pop-up, not Measurements
+        closePop();
+      }
+    });
+  }
+
+  if (measureModalEl) {
+    measureModalEl.addEventListener("shown.bs.modal", function () {
+      loadDay();
+      syncInputs();
+      drawFigure();
+    });
+    measureModalEl.addEventListener("hidden.bs.modal", function () {
+      if (pop) pop.classList.add("d-none");
+      popField = null;
+    });
+    if (measureDate) {
+      measureDate.addEventListener("change", function () {
+        loadDay();
+        syncInputs();
+        drawFigure();
+      });
+    }
+    window.addEventListener("resize", drawFigure);
   }
 
   // ---- measurement tables --------------------------------------------------
@@ -192,7 +465,8 @@
     return index > 0 ? measurements.slice(0, index) : [];
   }
 
-  // label | value | change since the last measurement that had this field.
+  // label | value | change since the last measurement that had this field,
+  // taken the same way (a flexed biceps only against a flexed one).
   function measurementTable(m) {
     var before = previousOf(m);
     var table = document.createElement("table");
@@ -201,9 +475,13 @@
     data.fields.forEach(function (field) {
       var value = m.values[field.name];
       if (value === undefined) return;
+      var flexed = !!m.flexed[field.name];
       var earlier = null;
       for (var i = before.length - 1; i >= 0; i--) {
-        if (before[i].values[field.name] !== undefined) { earlier = before[i].values[field.name]; break; }
+        if (before[i].values[field.name] !== undefined && !!before[i].flexed[field.name] === flexed) {
+          earlier = before[i].values[field.name];
+          break;
+        }
       }
       var row = document.createElement("tr");
       var label = document.createElement("td");

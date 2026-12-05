@@ -38,7 +38,7 @@ from wtforms.validators import DataRequired, EqualTo, NumberRange, ValidationErr
 
 from models.db_setup import db
 from translations.i18n import LANGUAGES, current_language, js_translations, plural_forms, translate as _, translate_plural as _n
-from models.models import (BODY_MEASUREMENTS, WEIGH_TIMES, BodyMeasurement, BodyWeight, CreatineIntake, Exercise, Users,
+from models.models import (BODY_MEASUREMENTS, FLEXABLE_MEASUREMENTS, WEIGH_TIMES, BodyMeasurement, BodyWeight, CreatineIntake, Exercise, Users,
                            WorkoutPlan,
                            Mesocycles, load_user, utcnow)
 from workout_management.workout_management import  WorkoutManagement, english_exercise_name, fold_text, localized_name_column
@@ -1601,22 +1601,33 @@ BODY_FAT_RANGE = (2, 70)             # %
 
 
 def body_measurement_fields():
-    """[(field, label, where to measure)] in BODY_MEASUREMENTS order."""
+    """One dict per measurement, in BODY_MEASUREMENTS order:
+    name, label ("Left biceps"), short (on the figure, where the side shows
+    which one: "Biceps"), unit, hint (where and how to measure) and, for the
+    FLEXABLE_MEASUREMENTS, hint_flexed (the same, flexed)."""
+    biceps = (_("Biceps"), _("Arm hanging loose, halfway from shoulder to elbow"),
+              _("Elbow bent at 90°, fist clenched, at the peak"))
+    thigh = (_("Thigh"), _("Standing, weight on both legs, just below the glute fold"),
+             _("Standing, leg straight and thigh tensed, just below the glute fold"))
+    calf = (_("Calf"), _("Standing flat, widest point"), _("On tiptoe, widest point"))
     fields = {
-        "neck": (_("Neck"), _("Just below the Adam's apple")),
-        "shoulders": (_("Shoulders"), _("Widest point, arms relaxed")),
-        "chest": (_("Chest"), _("Across the nipples, after a normal breath out")),
-        "waist": (_("Waist"), _("At the navel, belly relaxed")),
-        "hips": (_("Hips"), _("Widest point of the glutes")),
-        "biceps_left": (_("Left biceps"), _("Flexed, at the peak")),
-        "biceps_right": (_("Right biceps"), _("Flexed, at the peak")),
-        "thigh_left": (_("Left thigh"), _("Just below the glute fold")),
-        "thigh_right": (_("Right thigh"), _("Just below the glute fold")),
-        "calf_left": (_("Left calf"), _("Widest point")),
-        "calf_right": (_("Right calf"), _("Widest point")),
-        "body_fat": (_("Body fat"), _("Optional, from a smart scale or calipers")),
+        "neck": (_("Neck"), _("Neck"), _("Just below the Adam's apple"), None),
+        "shoulders": (_("Shoulders"), _("Shoulders"), _("Widest point, arms relaxed"), None),
+        "chest": (_("Chest"), _("Chest"), _("Across the nipples, after a normal breath out"), None),
+        "waist": (_("Waist"), _("Waist"), _("At the navel, belly relaxed - don't pull it in"), None),
+        "hips": (_("Hips"), _("Hips"), _("Widest point of the glutes"), None),
+        "biceps_left": (_("Left biceps"), *biceps),
+        "biceps_right": (_("Right biceps"), *biceps),
+        "thigh_left": (_("Left thigh"), *thigh),
+        "thigh_right": (_("Right thigh"), *thigh),
+        "calf_left": (_("Left calf"), *calf),
+        "calf_right": (_("Right calf"), *calf),
+        "body_fat": (_("Body fat"), _("Body fat"), _("From a smart scale or calipers"), None),
     }
-    return [(name, *fields[name]) for name in BODY_MEASUREMENTS]
+    return [{"name": name, "label": fields[name][0], "short": fields[name][1],
+             "unit": "%" if name == "body_fat" else "cm",
+             "hint": fields[name][2], "hint_flexed": fields[name][3]}
+            for name in BODY_MEASUREMENTS]
 
 
 def _body_form_date():
@@ -1667,10 +1678,10 @@ def body_measurement():
                      "time_of_day": w.time_of_day, "weighed_at": w.weighed_at,
                      "fasted": w.fasted, "after_bowel": w.after_bowel}
                     for w in weights],
-        "measurements": [{"id": m.body_measurement_id, "date": m.measured_on.isoformat(), "values": m.values()}
+        "measurements": [{"id": m.body_measurement_id, "date": m.measured_on.isoformat(),
+                          "values": m.values(), "flexed": m.flexed_fields()}
                          for m in measurements],
-        "fields": [{"name": name, "label": label, "unit": "%" if name == "body_fat" else "cm"}
-                   for name, label, _hint in fields],
+        "fields": fields,
     }
     return render_template(
         "body_measurement.html",
@@ -1785,7 +1796,8 @@ def save_body_measurements():
         return redirect(_body_page_back())
 
     values = {}
-    for name, label, _hint in body_measurement_fields():
+    for field in body_measurement_fields():
+        name, label = field["name"], field["label"]
         low, high = BODY_FAT_RANGE if name == "body_fat" else BODY_MEASUREMENT_RANGE
         try:
             value = _body_form_number(name)
@@ -1810,8 +1822,12 @@ def save_body_measurements():
         row = BodyMeasurement(user_id=current_user.user_id, measured_on=day)
         db.session.add(row)
     # The whole day is replaced: a field left empty this time is cleared.
+    # The pop-up starts from what that day already has, so nothing is lost.
     for name in BODY_MEASUREMENTS:
         setattr(row, name, values.get(name))
+    flexed = [name for name in FLEXABLE_MEASUREMENTS
+              if name in values and request.form.get(f"{name}_flexed") == "1"]
+    row.flexed = ",".join(flexed) or None
     db.session.commit()
     flash(_("Measurements saved."), "success")
     return redirect(_body_page_back())
