@@ -1414,19 +1414,16 @@ class WorkoutManagement:
         range: {"weight", "reps", "unit", "rep_min", "rep_max", "step"} or
         None.
 
-        Double progression. Today's set N looks at set N of the last earlier
-        session of this mesocycle that had the exercise (its last set when
-        today goes further): the same weight and one rep more - until one
-        more would leave the range, then the weight goes up a step (2.5 kg)
-        and the reps start again at the bottom of the range.
+        Double progression over the whole session (_session_plan): last
+        time's 7, 6, 6 make today 7, 7, 7; 7, 7, 7 make 8, 7, 7; the top of
+        the range on every set adds a step of weight.
 
         Each set logged today is checked against what was planned for it:
-        fewer reps or a higher RPE than planned (or more) recalculates the
-        next set from today's form (_adjust_to_today).
+        fewer reps or a higher RPE lowers the next set (_adjust_to_today),
+        more reps raise it. The planned reps at a lower RPE keep the plan.
 
-        Today's last set wins when it is already better than that (more
-        weight, or the same with as many reps) and did not fall short of its
-        plan: it is repeated.
+        Today's last set wins when it is heavier than that and did not fall
+        short of its plan: it is repeated.
 
         None, so the page keeps its plain placeholders: Freestyle, nothing
         trained yet in this mesocycle, a band set (the band is the load), or
@@ -1486,55 +1483,61 @@ class WorkoutManagement:
                 .order_by(ExerciseEntries.set_number, ExerciseEntries.entry_id)
                 .all()
             )
-        def progress(prev):
-            """Last time's set one step on: one rep more, or the next weight
-            and the bottom of the range. None for a band set or no reps."""
-            if prev.band_kg or not prev.reps or prev.reps <= 0:
-                return None
-            unit = prev.unit if prev.unit in WEIGHT_UNITS else "kg"
-            weight = float(prev.weight or 0)
-            reps = prev.reps + 1
-            step = None
-            if reps > rep_max:
-                if exercise.is_timed:
-                    reps = rep_max
-                else:
-                    step = self.WEIGHT_STEP[unit]
-                    weight += step
-                    reps = rep_min
-            return {"unit": unit, "weight": weight, "reps": reps, "step": step,
-                    "rpe": self._predict_rpe(prev, weight, reps, exercise.is_timed)}
+        return self._recommend_from(previous_sets, todays_sets, rep_min, rep_max, exercise.is_timed)
 
-        done = len(todays_sets)
-        rec = progress(previous_sets[min(done, len(previous_sets) - 1)])
-        if rec is None:
+    def _recommend_from(self, previous_sets, todays_sets, rep_min, rep_max, is_timed=False):
+        """recommend_next_set without the database: last time's sets and
+        today's (ExerciseEntries, or anything with weight / reps / rpe / unit
+        / band_kg) -> the next set to aim for, or None."""
+        plan = self._session_plan(previous_sets, rep_min, rep_max, is_timed)
+        if not plan:
             return None
+        done = len(todays_sets)
+        index = min(done, len(plan) - 1)
+        rec = dict(plan[index])
         unit = rec["unit"]
 
-        # Today's last set against what was planned for it: fell short (fewer
-        # reps, or the same at a higher RPE) or did more - the rest of today
-        # is recalculated from that (_adjust_to_today).
+        # Today's last set against what was planned for it: fewer reps or a
+        # higher RPE lowers the rest of today (_adjust_to_today); more reps
+        # than planned raise the next set by as many, up to what was just
+        # done. Doing the planned reps at a lower RPE changes nothing - the
+        # session plan holds (7, 7 @ 8.5 -> the third is still 7).
         last = todays_sets[-1] if todays_sets else None
         if last is not None and (last.band_kg or not last.reps or last.reps <= 0
                                  or (last.unit if last.unit in WEIGHT_UNITS else "kg") != unit):
             last = None
         behind = False
         if last is not None:
-            planned = progress(previous_sets[min(done - 1, len(previous_sets) - 1)])
-            if planned is not None and planned["unit"] == unit:
-                behind = self._adjust_to_today(rec, planned, last, rep_min, exercise.is_timed)
+            planned = plan[min(done - 1, len(plan) - 1)]
+            same_weight = abs(float(last.weight or 0) - planned["weight"]) < 1e-9
+            if not same_weight:
+                # The weight was changed by hand: the plan says little, the
+                # RPE-adjusted 1RM of what was done says more.
+                behind = self._adjust_to_today(rec, planned, last, rep_min, is_timed)
+            else:
+                lowered = dict(rec)
+                if self._adjust_to_today(lowered, planned, last, rep_min, is_timed) \
+                        and lowered["reps"] < rec["reps"]:
+                    rec, behind = lowered, True
+                elif last.reps > planned["reps"] and abs(rec["weight"] - planned["weight"]) < 1e-9:
+                    rec["reps"] = min(last.reps, rec["reps"] + last.reps - planned["reps"])
 
-        # Today already did better than that (more weight, or as much with as
-        # many reps): repeat today's last set instead. Last time's set N may
-        # have been a failure (25 x 5 after 25 x 13), or today went up on
-        # its own (220 lbs where 210 was next) - neither is a step back.
-        # Not when today's last set fell short of its plan: then the next one
-        # is expected lower still.
+        # Today went up in weight on its own (220 lbs where 210 was next):
+        # repeat today's last set, not a step back. Not when it fell short of
+        # its plan. At the same weight the session plan holds instead - 8, 7,
+        # 7 stays 8, 7, 7 after an 8.
         if last is not None and not behind:
             last_weight = float(last.weight or 0)
-            if last_weight > rec["weight"] + 1e-9 or (abs(last_weight - rec["weight"]) < 1e-9 and last.reps >= rec["reps"]):
-                rec.update(weight=last_weight, reps=last.reps, step=None,
-                           rpe=self._predict_rpe(last, last_weight, last.reps, exercise.is_timed))
+            if last_weight > rec["weight"] + 1e-9:
+                rec.update(weight=last_weight, reps=last.reps, step=None)
+
+        # RPE: from today's last set when there is one with an RPE (plus the
+        # fatigue one set more added last time), else from last time's set.
+        if last is not None and last.rpe and 0 < last.rpe <= 10:
+            rpe = self._predict_rpe(last, rec["weight"], rec["reps"], is_timed)
+            if rpe is not None:
+                rpe = min(10.0, max(5.0, round((rpe + self._fatigue(previous_sets, done)) * 2) / 2))
+            rec["rpe"] = rpe
         return {
             "weight": round(rec["weight"], 2),
             "reps": rec["reps"],
@@ -1544,6 +1547,74 @@ class WorkoutManagement:
             "step": rec["step"],
             "rpe": rec["rpe"],
         }
+
+    def _session_plan(self, previous_sets, rep_min, rep_max, is_timed=False):
+        """Today's sets planned from last time's, one dict per set:
+        {"unit", "weight", "reps", "step", "rpe"}; [] when there is nothing to
+        build on (a band set, a set with no reps).
+
+        The whole session progresses, not each set on its own. Sets of one
+        weight are first brought up to the best of them: 7, 6, 6 -> 7, 7, 7.
+        Once they are level, the first one gets a rep more: 7, 7, 7 ->
+        8, 7, 7, and the next time the others follow. When every set of that
+        weight is at the top of the range, all of them go up a step (2.5 kg)
+        and start again at the bottom. A hold (seconds) stops at the top of
+        its range; a bodyweight set gets its first 2.5 kg.
+
+        The RPE of each is last time's set's, moved by the reps added
+        (_predict_rpe).
+        """
+        sets = [s for s in previous_sets if not s.band_kg and s.reps and s.reps > 0]
+        if len(sets) != len(previous_sets) or not sets:
+            return []
+
+        def key(s):
+            return (s.unit if s.unit in WEIGHT_UNITS else "kg", round(float(s.weight or 0), 2))
+
+        groups = {}
+        for s in sets:
+            groups.setdefault(key(s), []).append(s)
+
+        targets = {}
+        for (unit, weight), group in groups.items():
+            reps = [s.reps for s in group]
+            best = max(reps)
+            if min(reps) >= rep_max:
+                for s in group:
+                    if is_timed:
+                        targets[id(s)] = (unit, weight, rep_max, None)
+                    else:
+                        step = self.WEIGHT_STEP[unit]
+                        targets[id(s)] = (unit, weight + step, rep_min, step)
+            elif min(reps) == best:
+                for n, s in enumerate(group):
+                    targets[id(s)] = (unit, weight, best + 1 if n == 0 else best, None)
+            else:
+                level = min(best, rep_max)
+                for s in group:
+                    targets[id(s)] = (unit, weight, max(s.reps, level), None)
+
+        plan = []
+        for s in sets:
+            unit, weight, reps, step = targets[id(s)]
+            plan.append({"unit": unit, "weight": weight, "reps": reps, "step": step,
+                         "rpe": self._predict_rpe(s, weight, reps, is_timed)})
+        return plan
+
+    @staticmethod
+    def _fatigue(previous_sets, index):
+        """How much RPE one set more added last time, at the same reps:
+        set `index` against the one before it (7 @ 8.5 then 6 @ 8.5 is 7 @ 9.5
+        -> +1). Kept between 0 and 2; 0.5 when last time does not say."""
+        if index < 1 or index >= len(previous_sets):
+            index = len(previous_sets) - 1
+        if index < 1:
+            return 0.5
+        before, this = previous_sets[index - 1], previous_sets[index]
+        if not before.rpe or not this.rpe or abs(float(before.weight or 0) - float(this.weight or 0)) > 1e-9:
+            return 0.5
+        drift = (this.rpe + (before.reps - this.reps)) - before.rpe
+        return min(2.0, max(0.0, drift))
 
     @staticmethod
     def _reps_in_reserve(rpe):
