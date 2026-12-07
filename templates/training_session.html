@@ -483,6 +483,7 @@
                       <input type="hidden" name="rec_kg" value="{{ '%g' % recommendation.weight }}" />
                       <input type="hidden" name="rec_reps" value="{{ recommendation.reps }}" />
                       <input type="hidden" name="rec_unit" value="{{ recommendation.unit }}" />
+                      {% if recommendation.rpe %}<input type="hidden" name="rec_rpe" value="{{ '%g' % recommendation.rpe }}" />{% endif %}
                       {% endif %}
                     </div>
                   </td>
@@ -495,7 +496,7 @@
                   <td>
                     <div class="center-container">
                       <input type="text" inputmode="decimal" autocomplete="off" data-wd-number="decimal" data-min="0" data-max="10" data-step="0.5" name="rpe" class="form-control text-center text-warning"
-                        placeholder="{{ placeholders.rpe }}" />
+                        placeholder="{{ placeholders.rpe }}"{% if recommendation and recommendation.rpe %} value="{{ '%g' % recommendation.rpe }}"{% endif %} />
                     </div>
                   </td>
                   <td>

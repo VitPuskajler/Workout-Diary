@@ -799,7 +799,8 @@ def training_session():
 
     # The next set to aim for (the plan's rep range, +1 rep or +2.5 kg): it
     # becomes the Kg / Reps placeholders, and Confirm with them empty logs
-    # it - see add_set_to_db. RPE is not guessed.
+    # it - see add_set_to_db. RPE is estimated from the set it builds on
+    # (_predict_rpe) when that one had an RPE.
     recommendation = db_operations.recommend_next_set(chosen_exercise, chosen_day)
     if recommendation:
         previous = exercise_placeholders

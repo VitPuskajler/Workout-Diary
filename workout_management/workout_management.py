@@ -1312,8 +1312,10 @@ class WorkoutManagement:
                     return False
             untouched_weight = not str(submitted_data.get("kg") or "").strip() or same(submitted_data.get("kg"), submitted_data.get("rec_kg")) \
                 or submitted_data.get("unit") != submitted_data.get("rec_unit")
+            untouched_rpe = not str(submitted_data.get("rpe") or "").strip() \
+                or same(submitted_data.get("rpe"), submitted_data.get("rec_rpe"))
             if untouched_weight and same(submitted_data.get("reps"), submitted_data.get("rec_reps")) \
-                    and not str(submitted_data.get("rpe") or "").strip() and not str(submitted_data.get("notes") or "").strip():
+                    and untouched_rpe and not str(submitted_data.get("notes") or "").strip():
                 return None
 
         # training_session.html's Confirm button is also how you save edits
@@ -1504,6 +1506,7 @@ class WorkoutManagement:
             last_weight = float(last.weight or 0)
             if last_weight > weight + 1e-9 or (abs(last_weight - weight) < 1e-9 and last.reps >= reps):
                 weight, reps, step = last_weight, last.reps, None
+                base = last
         return {
             "weight": round(weight, 2),
             "reps": reps,
@@ -1511,7 +1514,44 @@ class WorkoutManagement:
             "rep_min": rep_min,
             "rep_max": rep_max,
             "step": step,
+            "rpe": self._predict_rpe(base, weight, reps, exercise.is_timed),
         }
+
+    def _predict_rpe(self, base, weight, reps, is_timed=False):
+        """The RPE the recommended set should land at, from the set it was
+        built on (`base`, which needs a usable RPE) - or None.
+
+        Same weight: every rep more is one rep less in reserve, so RPE goes
+        up by the rep difference (12 @ 8 -> 13 @ 9). A hold counts seconds,
+        not reps, so it keeps the base RPE.
+
+        Different weight (a step up, reps back at the bottom of the range):
+        the base set's RPE-adjusted 1RM (_estimated_1rm) gives the reps
+        possible at the new weight; what is left over is the reps in reserve
+        (80 x 12 @ 8 -> 82.5 x 8 @ ~5.5). Bodyweight going to its first
+        2.5 kg has no load to compare, so the base RPE stays.
+
+        Rounded to half a point, kept between 5 and 10.
+        """
+        base_rpe = base.rpe
+        if base_rpe is None or base_rpe != base_rpe or base_rpe <= 0 or base_rpe > 10:
+            return None
+        base_rpe = float(base_rpe)
+        base_weight = float(base.weight or 0)
+
+        if abs(base_weight - weight) < 1e-9 or base_weight <= 0 or weight <= 0:
+            predicted = base_rpe
+            if abs(base_weight - weight) < 1e-9 and not is_timed:
+                predicted += reps - base.reps
+        else:
+            one_rm = self._estimated_1rm(base_weight, base.reps, base_rpe)
+            if one_rm is None:
+                return None
+            reps_in_reserve = 30 * (one_rm / weight - 1) - reps
+            predicted = 10 - reps_in_reserve
+
+        predicted = min(10.0, max(5.0, round(predicted * 2) / 2))
+        return predicted
 
     @staticmethod
     def edits_to_logged_sets(submitted_data):
