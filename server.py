@@ -38,7 +38,8 @@ from wtforms.validators import DataRequired, EqualTo, NumberRange, ValidationErr
 
 from models.db_setup import db
 from translations.i18n import LANGUAGES, current_language, js_translations, plural_forms, translate as _, translate_plural as _n
-from models.models import (BODY_MEASUREMENTS, FLEXABLE_MEASUREMENTS, WEIGH_TIMES, BodyMeasurement, BodyWeight, CreatineIntake, Exercise, Users,
+from models.models import (BODY_MEASUREMENTS, FLEXABLE_MEASUREMENTS, SLEEP_HOURS_RANGE, SLEEP_QUALITY_RANGE, WEIGH_TIMES,
+                           BodyMeasurement, BodyWeight, CreatineIntake, Exercise, SleepLog, Users,
                            WorkoutPlan,
                            Mesocycles, load_user, utcnow)
 from workout_management.workout_management import  WorkoutManagement, english_exercise_name, fold_text, localized_name_column
@@ -1672,9 +1673,17 @@ def body_measurement():
         .filter(CreatineIntake.user_id == current_user.user_id)
         .order_by(CreatineIntake.taken_on)
     ]
+    sleeps = (
+        db.session.query(SleepLog)
+        .filter(SleepLog.user_id == current_user.user_id)
+        .order_by(SleepLog.slept_on)
+        .all()
+    )
     fields = body_measurement_fields()
     chart_data = {
         "creatine": creatine_days,
+        "sleep": [{"date": s.slept_on.isoformat(), "quality": s.quality, "hours": s.hours}
+                  for s in sleeps],
         "weights": [{"id": w.body_weight_id, "date": w.measured_on.isoformat(), "weight": w.weight,
                      "time_of_day": w.time_of_day, "weighed_at": w.weighed_at,
                      "fasted": w.fasted, "after_bowel": w.after_bowel}
@@ -1689,6 +1698,7 @@ def body_measurement():
         chart_data=chart_data,
         fields=fields,
         latest_weight=weights[-1] if weights else None,
+        latest_sleep_hours=next((s.hours for s in reversed(sleeps) if s.hours is not None), None),
         weight_range=BODY_WEIGHT_RANGE,
         measurement_range=BODY_MEASUREMENT_RANGE,
         fat_range=BODY_FAT_RANGE,
@@ -1711,16 +1721,65 @@ def _set_creatine(day, taken):
     return False
 
 
+def _sleep_from_form():
+    """(quality, hours) of the night before, from Log today - None for what
+    was not logged. The quality slider always sits somewhere (5 to start), so
+    it counts only once the user has touched it (sleep_set=1). Hours: "7.5",
+    "7,5" or "7:30". ValueError when the hours are not a number in range."""
+    quality = None
+    if request.form.get("sleep_set") == "1":
+        try:
+            quality = int(request.form.get("sleep_quality", ""))
+        except ValueError:
+            quality = None
+        if quality is not None:
+            quality = min(max(quality, SLEEP_QUALITY_RANGE[0]), SLEEP_QUALITY_RANGE[1])
+    raw = (request.form.get("sleep_hours") or "").strip()
+    hours = None
+    if ":" in raw:
+        whole, _sep, minutes = raw.partition(":")
+        if not (whole.isdigit() and minutes.isdigit() and int(minutes) < 60):
+            raise ValueError(raw)
+        hours = int(whole) + int(minutes) / 60
+    elif raw:
+        hours = float(raw.replace(",", "."))
+    if hours is not None and not SLEEP_HOURS_RANGE[0] <= hours <= SLEEP_HOURS_RANGE[1]:
+        raise ValueError(raw)
+    return quality, None if hours is None else round(hours, 2)
+
+
+def _set_sleep(day, quality, hours):
+    """The night before `day`: the whole entry is replaced (Log today starts
+    from what that day already has, so nothing is lost)."""
+    row = (
+        db.session.query(SleepLog)
+        .filter(SleepLog.user_id == current_user.user_id, SleepLog.slept_on == day)
+        .first()
+    )
+    if row is None:
+        row = SleepLog(user_id=current_user.user_id, slept_on=day)
+        db.session.add(row)
+    row.quality = quality
+    row.hours = hours
+
+
 @app.route("/body/weight", methods=["POST"])
 @login_required
 def save_body_weight():
-    """"Log today": the weight and creatine of one day. The weight may be left
-    empty (creatine only - an existing weight that day stays as it is); the
+    """"Log today": the weight, creatine and sleep of one day. Each may be
+    left out (an existing weight / sleep that day stays as it is); the
     Creatine switch always sets that day, so switching it off removes it."""
     day = _body_form_date()
     if day is None:
         flash(_("Pick a valid date, not in the future."), "warning")
         return redirect(url_for("body_measurement"))
+    try:
+        sleep_quality, sleep_hours = _sleep_from_form()
+    except ValueError:
+        flash(_("Enter the hours of sleep from {min} to {max}.",
+                min=SLEEP_HOURS_RANGE[0], max=SLEEP_HOURS_RANGE[1]), "warning")
+        return redirect(url_for("body_measurement"))
+    sleep = sleep_quality is not None or sleep_hours is not None
     creatine = request.form.get("creatine") == "1"
     low, high = BODY_WEIGHT_RANGE
     try:
@@ -1732,15 +1791,21 @@ def save_body_weight():
         flash(_("Enter a weight from {min} to {max} kg.", min=low, max=high), "warning")
         return redirect(url_for("body_measurement"))
     if weight is None:
-        if _set_creatine(day, creatine):
-            db.session.commit()
-            flash(_("Creatine saved.") if creatine else _("Creatine removed."), "success")
-        elif not creatine:
-            flash(_("Enter your weight or switch on Creatine."), "warning")
+        creatine_changed = _set_creatine(day, creatine)
+        if sleep:
+            _set_sleep(day, sleep_quality, sleep_hours)
+        if not (sleep or creatine or creatine_changed):
+            flash(_("Enter your weight or sleep, or switch on Creatine."), "warning")
+            return redirect(url_for("body_measurement"))
+        db.session.commit()
+        if sleep:
+            flash(_("Sleep saved."), "success")
         else:
-            flash(_("Creatine saved."), "success")
+            flash(_("Creatine saved.") if creatine else _("Creatine removed."), "success")
         return redirect(url_for("body_measurement"))
     _set_creatine(day, creatine)
+    if sleep:
+        _set_sleep(day, sleep_quality, sleep_hours)
     time_of_day = request.form.get("time_of_day") or "morning"
     if time_of_day not in WEIGH_TIMES:
         time_of_day = "morning"
@@ -1775,7 +1840,7 @@ def save_body_weight():
     if newest is None or day >= newest:
         db.session.get(Users, current_user.user_id).weight = row.weight
     db.session.commit()
-    flash(_("Weight saved."), "success")
+    flash(_("Weight and sleep saved.") if sleep else _("Weight saved."), "success")
     return redirect(url_for("body_measurement"))
 
 

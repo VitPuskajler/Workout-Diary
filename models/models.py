@@ -345,6 +345,26 @@ class CreatineIntake(db.Model):
     user_id = Column(Integer, db.ForeignKey("users.user_id"), nullable=False, index=True)
     taken_on = Column(Date, nullable=False)
 
+
+# 12. Sleep - how the user slept the night before a day, from Log today on
+# /body: quality 1 (worst) - 10 (best), as the user felt it, and the hours
+# actually slept. Either may be missing. Kept apart from body_weights like
+# creatine: sleep can be logged without a weight. For later: does a bad night
+# show in that day's training? New table: see temp/add_sleep_table.py.
+SLEEP_QUALITY_RANGE = (1, 10)
+SLEEP_HOURS_RANGE = (0, 24)
+
+
+class SleepLog(db.Model):
+    __tablename__ = "sleep_logs"
+    __table_args__ = (UniqueConstraint("user_id", "slept_on"),)
+    sleep_log_id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, db.ForeignKey("users.user_id"), nullable=False, index=True)
+    # The day the user woke up on - the same day as that morning's weight.
+    slept_on = Column(Date, nullable=False)
+    quality = Column(Integer, nullable=True)
+    hours = Column(Float, nullable=True)
+
 # 11. Progressions - ladders of exercises that are levels of one movement
 # (Front Lever Negative: tuck -> advanced tuck -> one leg -> straddle -> full).
 # Each level stays its own exercise - its icon, translation and logged sets are

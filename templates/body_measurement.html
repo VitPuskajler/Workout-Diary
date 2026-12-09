@@ -56,6 +56,7 @@
 
         /* The latest value as a hint - light, so it never reads as filled in. */
         #weightValue::placeholder,
+        #sleepHours::placeholder,
         .wd-pop-input::placeholder {
             color: #c4c8cc;
         }
@@ -68,6 +69,143 @@
 
         .wd-advanced-toggle:not(.collapsed) .wd-chevron {
             transform: rotate(90deg);
+        }
+
+        /* Sleep quality: a thermometer from 1 to 10 - the bar fills red to
+           green up to the ball. Gray until the user touches it (bodyChart.js
+           adds .is-set): the ball starts at 5, which is not an answer yet.
+           --wd-p is the position 0-1, set by bodyChart.js. */
+        .wd-sleep-range {
+            --wd-thumb: 28px;
+            --wd-p: .4444;
+            --wd-color: #adb5bd;
+            --wd-fill: calc(var(--wd-thumb) / 2 + (100% - var(--wd-thumb)) * var(--wd-p));
+            -webkit-appearance: none;
+            appearance: none;
+            display: block;
+            width: 100%;
+            height: var(--wd-thumb);
+            margin: 0;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .wd-sleep-range::-webkit-slider-runnable-track {
+            height: 12px;
+            border-radius: 6px;
+            background:
+                linear-gradient(90deg, transparent var(--wd-fill), var(--bs-secondary-bg) var(--wd-fill)),
+                linear-gradient(90deg, #dc3545, #fd7e14 30%, #ffc107 55%, #20c997);
+        }
+
+        .wd-sleep-range::-moz-range-track {
+            height: 12px;
+            border-radius: 6px;
+            background:
+                linear-gradient(90deg, transparent var(--wd-fill), var(--bs-secondary-bg) var(--wd-fill)),
+                linear-gradient(90deg, #dc3545, #fd7e14 30%, #ffc107 55%, #20c997);
+        }
+
+        .wd-sleep-range::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: var(--wd-thumb);
+            height: var(--wd-thumb);
+            margin-top: calc((12px - var(--wd-thumb)) / 2);
+            border-radius: 50%;
+            background: #fff;
+            border: 4px solid var(--wd-color);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+        }
+
+        .wd-sleep-range::-moz-range-thumb {
+            box-sizing: border-box;
+            width: var(--wd-thumb);
+            height: var(--wd-thumb);
+            border-radius: 50%;
+            background: #fff;
+            border: 4px solid var(--wd-color);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+        }
+
+        .wd-sleep-range:focus { outline: none; }
+
+        .wd-sleep-range:focus-visible::-webkit-slider-thumb {
+            box-shadow: 0 0 0 .25rem rgba(13, 110, 253, .35);
+        }
+
+        .wd-sleep-range:focus-visible::-moz-range-thumb {
+            box-shadow: 0 0 0 .25rem rgba(13, 110, 253, .35);
+        }
+
+        .wd-sleep-range:not(.is-set) {
+            filter: grayscale(1);
+            opacity: .55;
+        }
+
+        /* The numbers under the bar, each under the ball's spot. */
+        .wd-sleep-scale {
+            display: flex;
+            justify-content: space-between;
+            padding: 0 calc(14px - .6em);
+            font-size: .72rem;
+            color: var(--bs-secondary-color);
+        }
+
+        .wd-sleep-scale span {
+            width: 1.2em;
+            text-align: center;
+        }
+
+        .wd-sleep-value {
+            font-weight: 600;
+            color: var(--wd-color, inherit);
+        }
+
+        .wd-sleep-value small {
+            font-weight: 400;
+            color: var(--bs-secondary-color);
+        }
+
+        /* The line above the bar: label | hours (in the middle) | quality. */
+        .wd-sleep-head {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            gap: .4rem;
+        }
+
+        .wd-sleep-hint {
+            display: inline-block;
+            font-size: .72rem;
+            line-height: 1.1;
+            color: var(--bs-secondary-color);
+        }
+
+        .wd-sleep-hours {
+            width: 3.6rem;
+            padding-left: .25rem;
+            padding-right: .25rem;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        /* The small "i" beside the hours - tap for what counts. */
+        .wd-info {
+            width: 1.15rem;
+            height: 1.15rem;
+            padding: 0;
+            border: 1px solid var(--bs-secondary-color);
+            border-radius: 50%;
+            background: transparent;
+            color: var(--bs-secondary-color);
+            font: italic 600 .7rem/1 Georgia, serif;
+        }
+
+        .wd-info[aria-expanded="true"] {
+            border-color: #0d6efd;
+            background: #0d6efd;
+            color: #fff;
         }
 
         /* Creatine days: the green strip along the bottom of the chart. */
@@ -331,6 +469,43 @@
                             <input class="form-check-input" type="checkbox" role="switch" id="creatineToday"
                                 name="creatine" value="1">
                             <label class="form-check-label" for="creatineToday">{{ _("Creatine") }}</label>
+                        </div>
+
+                        {# Sleep the night before: how good it felt, 1-10, and
+                           the hours. The ball starts at 5 but is saved only
+                           once touched (sleep_set); bodyChart.js draws it and
+                           fills in what the chosen day already has. #}
+                        <div class="mt-3">
+                            {# One line above the bar: "Sleep", the hours in the
+                               middle, the quality on the right. #}
+                            <div class="wd-sleep-head mb-1">
+                                <label for="sleepQuality" class="mb-0">{{ _("Sleep") }}</label>
+                                <div class="d-flex align-items-center gap-1">
+                                    <input type="text" inputmode="decimal" class="form-control form-control-sm wd-sleep-hours"
+                                        id="sleepHours" name="sleep_hours" pattern="[0-9]+([.,:][0-9]+)?" autocomplete="off"
+                                        aria-label="{{ _("Hours of sleep") }}" title="{{ _("Hours of sleep") }}"
+                                        placeholder="{{ latest_sleep_hours|round(1)|string|replace('.0', '') if latest_sleep_hours is not none else '' }}">
+                                    <span>h</span>
+                                    <button type="button" class="wd-info" data-bs-toggle="collapse" data-bs-target="#sleepHoursInfo"
+                                        aria-expanded="false" aria-controls="sleepHoursInfo"
+                                        aria-label="{{ _("What counts") }}">i</button>
+                                </div>
+                                <div class="text-end">
+                                    <span class="wd-sleep-hint" id="sleepQualityHint">{{ _("Drag the ball") }}</span>
+                                    <span class="wd-sleep-value d-none" id="sleepQualityValue"><span>5</span><small>/10</small></span>
+                                </div>
+                            </div>
+                            <input type="range" class="wd-sleep-range" id="sleepQuality" name="sleep_quality"
+                                min="1" max="10" step="1" value="5" aria-label="{{ _("Sleep quality") }}"
+                                aria-describedby="sleepQualityHint">
+                            <input type="hidden" name="sleep_set" id="sleepSet" value="">
+                            <div class="wd-sleep-scale" aria-hidden="true">
+                                {% for n in range(1, 11) %}<span>{{ n }}</span>{% endfor %}
+                            </div>
+                            <div class="collapse" id="sleepHoursInfo">
+                                <p class="small text-body-secondary text-center mb-0 mt-1">
+                                    {{ _("The hours you actually slept, not the time spent in bed. An estimate is fine; 7:30 works too.") }}</p>
+                            </div>
                         </div>
 
                         {# Tape measurements have their own popup; opening it

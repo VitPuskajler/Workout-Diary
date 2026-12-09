@@ -5,7 +5,8 @@
      {weights: [{id, date: "YYYY-MM-DD", weight}],
       measurements: [{id, date, values: {field: number}}],
       fields: [{name, label, unit}],
-      creatine: ["YYYY-MM-DD", ...]}   (the days creatine was taken)
+      creatine: ["YYYY-MM-DD", ...],   (the days creatine was taken)
+      sleep: [{date, quality: 1-10 | null, hours: number | null}]}
    and draws the weight as a line over real time (a gap of a month looks like
    a month). The #bodyPeriod dropdown narrows it to the last N days.
 
@@ -18,6 +19,9 @@
    Creatine days are a green strip along the bottom of the chart. The
    Creatine switch in
    Log today follows its date field: on when that day already has creatine.
+   So does Sleep: the quality thermometer and the hours show what that day
+   already has. The thermometer's ball starts at 5 and is gray until touched
+   - only then is the quality saved (#sleepSet).
 
    Needs Chart.js (no date adapter: the x axis is plain epoch ms).
 -------------------------------------------------------------------------- */
@@ -118,6 +122,65 @@
     syncCreatine();
   }
 
+  // ---- Sleep: the quality thermometer (1-10) and the hours ----------------
+  var sleepByDay = {};
+  (data.sleep || []).forEach(function (s) { sleepByDay[parseDay(s.date)] = s; });
+  var sleepRange = document.getElementById("sleepQuality");
+  var sleepSet = document.getElementById("sleepSet");
+  var sleepHours = document.getElementById("sleepHours");
+  var sleepValue = document.getElementById("sleepQualityValue");
+  var sleepHint = document.getElementById("sleepQualityHint");
+
+  // Red at 1, through orange and yellow, to green at 10 - the bar's colours.
+  function sleepColor(quality) {
+    return "hsl(" + Math.round((quality - 1) / 9 * 155) + ", 72%, 42%)";
+  }
+
+  // "7/10 · 7.5 h" for the detail popup - null when nothing was logged.
+  function sleepText(entry) {
+    if (!entry) return null;
+    var parts = [];
+    if (entry.quality != null) parts.push(entry.quality + "/10");
+    if (entry.hours != null) parts.push(number(entry.hours) + "\u00a0h");
+    return parts.join(" · ") || null;
+  }
+
+  function renderSleep() {
+    if (!sleepRange) return;
+    var quality = +sleepRange.value;
+    var set = sleepSet.value === "1";
+    sleepRange.style.setProperty("--wd-p", (quality - 1) / 9);
+    sleepRange.style.setProperty("--wd-color", sleepColor(quality));
+    sleepRange.classList.toggle("is-set", set);
+    sleepValue.firstChild.textContent = quality;
+    sleepValue.style.setProperty("--wd-color", sleepColor(quality));
+    sleepValue.classList.toggle("d-none", !set);
+    sleepHint.classList.toggle("d-none", set);
+  }
+
+  // Touching the ball is the answer - even leaving it on 5.
+  function touchSleep() {
+    sleepSet.value = "1";
+    renderSleep();
+  }
+
+  function syncSleep() {
+    if (!sleepRange || !weightDate.value) return;
+    var entry = sleepByDay[parseDay(weightDate.value)];
+    var quality = entry && entry.quality != null ? entry.quality : null;
+    sleepRange.value = quality === null ? 5 : quality;
+    sleepSet.value = quality === null ? "" : "1";
+    sleepHours.value = entry && entry.hours != null ? String(Math.round(entry.hours * 100) / 100) : "";
+    renderSleep();
+  }
+
+  if (sleepRange && weightDate) {
+    sleepRange.addEventListener("input", touchSleep);
+    sleepRange.addEventListener("pointerdown", touchSleep);
+    weightDate.addEventListener("change", syncSleep);
+    syncSleep();
+  }
+
   // ---- popups opened from Log today -> back to Log today -------------------
   // Measurements and Creatine for past days open from Log today, and X /
   // Cancel / Save all come back to it. Save reloads the page (?open=today), so
@@ -170,6 +233,7 @@
       // The custom time field shows only with Custom picked.
       var custom = document.getElementById("tod_custom");
       if (custom && custom.checked) custom.dispatchEvent(new Event("change"));
+      renderSleep();
     }
     // A reload or Back should not open it again.
     if (window.history && history.replaceState) {
@@ -554,6 +618,7 @@
       [wdT("Fasted"), yesNo(point.fasted)],
       [wdT("After a bowel movement"), yesNo(point.afterBowel)],
       [wdT("Creatine"), creatineDays[point.x] ? wdT("Yes") : null],
+      [wdT("Sleep"), sleepText(sleepByDay[point.x])],
     ].filter(function (pair) { return pair[1]; });
     if (conditions.length) {
       var list = document.createElement("table");
