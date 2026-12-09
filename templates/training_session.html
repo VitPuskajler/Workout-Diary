@@ -1252,11 +1252,19 @@
       window.addEventListener("resize", function () { if (on()) { placeButton(); } });
     })();
   </script>
-  <!-- A confirmed set shows at once, looking like any logged set, and goes
-       to the server in the background (static/js/outbox.js). Nothing waits
-       for the answer: the next set can be typed straight away. -->
+  <!-- A confirmed set shows at once and goes to the server in the
+       background (static/js/outbox.js). Nothing waits for the answer: the
+       next set can be typed straight away. Until the server has it the row
+       is a shade lighter - something is going on, nothing to worry about;
+       the answer brings it back as a logged set in the usual colours. -->
   <style>
-    tr.wd-pending .form-control[readonly] { background-color: var(--bs-body-bg); }
+    tr.wd-pending .form-control[readonly] {
+      background-color: #f8f9fa;
+      border-color: #e9ecef;
+      color: #adb5bd;
+      resize: none;
+    }
+    tr.wd-pending .form-control[readonly]::placeholder { color: #adb5bd; }
   </style>
   <script>
     (function () {
