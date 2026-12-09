@@ -684,11 +684,16 @@ def training_session():
     phone in the gym is most of the wait."""
     if request.method != "POST":
         return _training_session_page("GET")
+    # A set the queue sends from another page, or ahead of the one the page
+    # waits for (static/js/outbox.js): nothing to show it on - no page.
+    background = request.headers.get("X-WD-Background") == "1"
     response = None
     if _claim_request(request.form.get("wd_request_id")):
         response = _training_session_page("POST")
         if not _back_to_training_session(response):
             return response
+    if background:
+        return "", 204
     if request.headers.get("X-Requested-With") == "fetch":
         return _training_session_page("GET")
     return response or redirect(url_for("training_session"))
@@ -777,14 +782,25 @@ def _training_session_page(method):
                 chosen_exercise = load_chosen_exercise
 
     elif method == "POST":
+        # The exercise and day the set was typed for, sent with it
+        # (set_exercise / set_day in the form). A set can reach the server
+        # after the user has moved on to the next exercise (static/js/outbox.js
+        # sends it in the background), when the session already points
+        # elsewhere. Only an exercise of that day of the plan counts;
+        # otherwise the session's choice, as before.
+        set_key, set_day, set_exercise = workout_key, chosen_day, chosen_exercise
+        form_day, form_exercise = request.form.get("set_day"), request.form.get("set_exercise")
+        form_key = next((k for k, v in workouts_id_name.items() if v == form_day), None)
+        if form_key is not None and form_exercise in [x["exercise"] for x in jinja_exercises[form_key]]:
+            set_key, set_day, set_exercise = form_key, form_day, form_exercise
         if 'delete_set_button' in request.form:
             # Swiped left and confirmed (partials/_set_swipe_delete.html):
             # that one set goes, nothing typed is logged or saved.
             delete_set(request.form)
         elif 'confirm_button' in request.form:
-            add_session_to_db(workout_key, workout_id)
+            add_session_to_db(set_key, workout_id)
             submitted_data = request.form.to_dict()
-            add_set_to_db(submitted_data, chosen_exercise, chosen_day)
+            add_set_to_db(submitted_data, set_exercise, set_day)
             # Get access to sets / exercises user want to change
             modify_set(submitted_data)
         elif 'previous_day' in request.form:
@@ -812,8 +828,8 @@ def _training_session_page(method):
             # Nothing to copy (no set today, none on this day before): the
             # page after the redirect opens a popup with this exercise's last
             # sets from anywhere, or says to type the set in by hand.
-            if repeat_set(chosen_exercise, workout_id, chosen_day) is None and chosen_exercise:
-                session["repeat_nothing"] = chosen_exercise
+            if repeat_set(set_exercise, workout_id, set_day) is None and set_exercise:
+                session["repeat_nothing"] = set_exercise
         elif 'change_level' in request.form:
             # The level icons beside the exercise's name: the easier / harder
             # level of its ladder goes into the plan row - only before the

@@ -346,6 +346,10 @@
   {%- endmacro %}
 
   <form action="{{ url_for('training_session') }}" method="POST" data-wd-live="#wd-live" id="wdSetForm" data-order-day="{{ order_day }}">
+    {# Which exercise a set is for, sent with it: it may reach the server
+       after the user has moved on (static/js/outbox.js). #}
+    <input type="hidden" name="set_exercise" value="{{ chosen_exercise or '' }}">
+    <input type="hidden" name="set_day" value="{{ chosen_day or '' }}">
     <div class="container">
       <div class="row justify-content-center">
         <div class="col-12 col-md-9" data-wd-sw-anchor>
@@ -643,11 +647,10 @@
                the right thumb. Only the look - the order in the page stays. #}
             <div class="d-flex justify-content-center mb-2 gap-2{{ ' flex-row-reverse' if current_user.right_handed }}" style="padding-top: 1.5em;">
               {# No loader: the set shows at once and goes in the background
-                 (the pending row below, liveForm.js). Repeat too, when there
-                 is a set above to copy - otherwise the server finds one. #}
+                 (outbox.js). #}
               <button type="submit" name="confirm_button" data-wd-no-loader
                 class="btn btn-success btn-lg col-6 col-lg-4 col-md-6 col-sm-6">{{ _("Confirm") }}</button>
-              <button type="submit" name="repeat_button"{% if sets_for_jinja %} data-wd-no-loader{% endif %}
+              <button type="submit" name="repeat_button" data-wd-no-loader
                 class="btn btn-primary btn-lg col-3 col-lg-2 col-md-3 col-sm-2 d-flex justify-content-center align-items-center">{{ _("Repeat") }}</button>
 
             </div>
@@ -1249,159 +1252,162 @@
       window.addEventListener("resize", function () { if (on()) { placeButton(); } });
     })();
   </script>
-  <!-- A set on its way: shown at once as a pending row, the rest timer
-       started, the row to type in held until the server answers. -->
+  <!-- A confirmed set shows at once, looking like any logged set, and goes
+       to the server in the background (static/js/outbox.js). Nothing waits
+       for the answer: the next set can be typed straight away. -->
   <style>
-    tr.wd-pending td { color: var(--bs-secondary-color, #6c757d); font-style: italic; vertical-align: middle; }
-    tr.wd-pending .wd-pending-band { color: var(--bs-purple, #6f42c1); }
-    tr.wd-pending .wd-pending-state { font-size: .7rem; line-height: 1.1; margin-top: 3px; font-style: normal; }
-    tr.wd-pending.wd-pending-retry .wd-pending-state { color: #b38600; font-weight: 600; }
-    tr.wd-pending.wd-pending-failed td { color: var(--bs-danger, #dc3545); }
-    .wd-held { opacity: .45; pointer-events: none; transition: opacity .15s; }
-    form.wd-live-busy button[name="confirm_button"],
-    form.wd-live-busy button[name="repeat_button"] { opacity: .6; }
+    tr.wd-pending .form-control[readonly] { background-color: var(--bs-body-bg); }
   </style>
   <script>
     (function () {
-      var T = {{ {"saving": _("Saving..."), "retry": _("No signal - sending again..."), "failed": _("Not confirmed")}|tojson }};
-      var pendingRow = null, heldRow = null, typed = null;
+      var form = function () { return document.getElementById("wdSetForm"); };
+      var lastQueued = 0;          // a double tap must not log the set twice
+      var DOUBLE_TAP = 700;
+      var typedSince = null;       // what was typed for the next set before the answer came
 
-      function val(form, name) {
-        var field = form.querySelector('[name="' + name + '"]');
+      function val(f, name) {
+        var field = f.querySelector('[name="' + name + '"]');
         return field ? String(field.value || "").trim() : "";
+      }
+      function num(text) {
+        var x = parseFloat(String(text).replace(",", "."));
+        return isNaN(x) ? null : x;
+      }
+      // As the server shows a logged number: 60 -> "60.0", 62.5 -> "62.5".
+      function asFloat(text) {
+        var x = num(text);
+        if (x === null) x = 0;
+        return Number.isInteger(x) ? x.toFixed(1) : String(x);
       }
 
       // Confirm with the recommendation untouched while logged sets were
       // edited saves only the edits - add_set_to_db() on the server, the
       // same rule.
-      function editsOnly(form, kg, reps, rpe, notes) {
-        if (!form.querySelector('[name="rec_reps"]')) return false;
-        var edited = Array.prototype.some.call(form.querySelectorAll('[name^="update_"]'), function (field) {
+      function editsOnly(f, kg, reps, rpe, notes) {
+        if (!f.querySelector('[name="rec_reps"]')) return false;
+        var edited = Array.prototype.some.call(f.querySelectorAll('[name^="update_"]'), function (field) {
           if (field.name.indexOf("update_notes_") === 0) {
-            var was = form.querySelector('[name="note_was_' + field.name.slice(13) + '"]');
+            var was = f.querySelector('[name="note_was_' + field.name.slice(13) + '"]');
             return String(field.value || "") !== (was ? was.value : "");
           }
           return String(field.value || "").trim() !== "";
         });
         if (!edited) return false;
-        var same = function (a, b) {
-          var x = parseFloat(String(a).replace(",", ".")), y = parseFloat(String(b).replace(",", "."));
-          return !isNaN(x) && !isNaN(y) && Math.abs(x - y) < 0.05;
-        };
-        var unit = val(form, "unit");
-        var weightUntouched = !kg || same(kg, val(form, "rec_kg")) || unit !== val(form, "rec_unit");
-        var rpeUntouched = !rpe || same(rpe, val(form, "rec_rpe"));
-        return weightUntouched && same(reps, val(form, "rec_reps")) && rpeUntouched && !notes;
+        var same = function (a, b) { var x = num(a), y = num(b); return x !== null && y !== null && Math.abs(x - y) < 0.05; };
+        var weightUntouched = !kg || same(kg, val(f, "rec_kg")) || val(f, "unit") !== val(f, "rec_unit");
+        var rpeUntouched = !rpe || same(rpe, val(f, "rec_rpe"));
+        return weightUntouched && same(reps, val(f, "rec_reps")) && rpeUntouched && !notes;
       }
 
-      // [weight html, reps, rpe, note] of the set Confirm is about to log,
-      // or null when it logs none.
-      function confirmed(form) {
-        var kg = val(form, "kg"), reps = val(form, "reps"), rpe = val(form, "rpe"), notes = val(form, "notes");
+      // The row's cells for the set Confirm is about to log, or null when it
+      // logs none: {weight, band, reps, rpe, notes} as the server shows them.
+      function confirmed(f) {
+        var kg = val(f, "kg"), reps = val(f, "reps"), rpe = val(f, "rpe"), notes = val(f, "notes");
         if (!kg && !reps && !rpe && !notes) return null;
-        if (editsOnly(form, kg, reps, rpe, notes)) return null;
-        var unit = val(form, "unit"), weight = document.createElement("span");
+        if (editsOnly(f, kg, reps, rpe, notes)) return null;
+        var unit = val(f, "unit"), cells = { reps: String(Math.trunc(num(reps) || 0)), rpe: asFloat(rpe), notes: notes };
         if (unit === "band") {
           var toggle = document.getElementById("weightUnitToggle");
-          weight.className = "wd-pending-band";
-          weight.textContent = kg ? ((toggle && toggle.dataset.band === "assist") ? "\u2212" : "+") + kg : "-";
+          cells.band = true;
+          cells.weight = ((toggle && toggle.dataset.band === "assist") ? "\u2212" : "+") + asFloat(kg);
         } else {
-          weight.textContent = (kg || "0") + (unit && unit !== "kg" && kg ? " " + unit : "");
+          cells.weight = asFloat(kg) + (unit && unit !== "kg" ? " " + unit : "");
         }
-        return [weight, reps || "0", rpe || "-", notes];
+        return cells;
       }
 
-      // Repeat copies the last set above (when there is none the server
-      // looks further back, and no pending row is drawn).
+      // Repeat copies the last set above - a pending one too, as the queue
+      // sends them in order. With none above the server looks further back.
       function repeated() {
-        var rows = document.querySelectorAll("tr[data-wd-set]");
+        var rows = document.querySelectorAll("tr[data-wd-set], tr.wd-pending");
         if (!rows.length) return null;
-        var row = rows[rows.length - 1];
-        var cell = function (selector) {
-          var field = row.querySelector(selector);
-          return field ? (field.tagName === "TEXTAREA" ? field.value : field.placeholder) : "";
+        var row = rows[rows.length - 1], inputs = row.querySelectorAll("input:not([type=hidden])");
+        var note = row.querySelector("textarea");
+        return {
+          weight: inputs[0] ? inputs[0].placeholder : "", band: !!(inputs[0] && inputs[0].classList.contains("wd-band-input")),
+          reps: inputs[1] ? inputs[1].placeholder : "", rpe: inputs[2] ? inputs[2].placeholder : "",
+          notes: note ? note.value : "",
         };
-        var weight = document.createElement("span");
-        var band = row.querySelector('[name^="update_band_"]');
-        if (band) weight.className = "wd-pending-band";
-        weight.textContent = cell(band ? '[name^="update_band_"]' : '[name^="update_weight_"]');
-        return [weight, cell('[name^="update_reps_"]'), cell('[name^="update_rpe_"]'), cell('[name^="update_notes_"]')];
       }
 
-      function drawPending(values, before) {
+      // A pending set drawn like the logged ones (read-only, no name - it is
+      // never sent from here).
+      function pendingRow(cells) {
         var row = document.createElement("tr");
         row.className = "wd-pending";
-        values.forEach(function (value, i) {
-          var td = document.createElement("td");
-          if (value && value.nodeType) td.appendChild(value); else td.textContent = value || (i === 3 ? "" : "-");
-          if (i === 3) {
-            var state = document.createElement("div");
-            state.className = "wd-pending-state";
-            state.textContent = "\u23F3";
-            state.setAttribute("aria-label", T.saving);
-            td.appendChild(state);
-          }
-          row.appendChild(td);
+        [[cells.weight, cells.band], [cells.reps], [cells.rpe]].forEach(function (cell) {
+          var td = document.createElement("td"), input = document.createElement("input");
+          input.type = "text"; input.readOnly = true; input.tabIndex = -1;
+          input.className = "form-control text-center" + (cell[1] ? " wd-band-input" : "");
+          input.placeholder = cell[0] || "";
+          td.appendChild(input); row.appendChild(td);
         });
-        before.parentNode.insertBefore(row, before);
+        var td = document.createElement("td"), note = document.createElement("textarea");
+        note.rows = 1; note.readOnly = true; note.tabIndex = -1;
+        note.className = "form-control text-center wd-note-logged";
+        note.value = cells.notes || "";
+        td.appendChild(note); row.appendChild(td);
         return row;
       }
 
+      // Every set of the shown exercise still in the queue, above the row to
+      // type in - after a page load and after every answer.
+      function drawPending() {
+        var f = form(), weightInput = document.getElementById("weightInput");
+        var current = weightInput && weightInput.closest("tr");
+        document.querySelectorAll("tr.wd-pending").forEach(function (row) { row.remove(); });
+        if (!f || !current || !window.wdOutbox) return;
+        var exercise = val(f, "set_exercise"), day = val(f, "set_day");
+        window.wdOutbox.items().forEach(function (item) {
+          if (item.meta && item.meta.cells && item.meta.exercise === exercise && item.meta.day === day) {
+            current.parentNode.insertBefore(pendingRow(item.meta.cells), current);
+          }
+        });
+      }
+
       document.addEventListener("wd-live-sending", function (e) {
-        var form = e.target, button = e.detail && e.detail.button;
-        form.classList.add("wd-live-busy");
-        var name = button && button.name;
-        if (name !== "confirm_button" && name !== "repeat_button") return;
+        var f = e.target, detail = e.detail || {}, name = detail.button && detail.button.name;
+        if ((name !== "confirm_button" && name !== "repeat_button") || !window.wdOutbox) return;
         var weightInput = document.getElementById("weightInput");
         var current = weightInput && weightInput.closest("tr");
-        if (!current) return;
-        var values = name === "confirm_button" ? confirmed(form) : repeated();
-        if (!values) return;
-        pendingRow = drawPending(values, current);
-        // The row to type in: emptied (the set moved up into the table)
-        // and held until the answer brings the next recommendation.
-        if (name === "confirm_button") {
-          typed = {};
-          current.querySelectorAll("input:not([type=hidden]), textarea").forEach(function (field) {
-            typed[field.name] = field.value;
-            field.value = "";
-          });
-        }
-        heldRow = current;
-        heldRow.classList.add("wd-held");
+        var cells = current && (name === "confirm_button" ? confirmed(f) : repeated());
+        if (!cells) return;                       // nothing to show - sent the usual way
+        detail.queued = true;
+        if (Date.now() - lastQueued < DOUBLE_TAP) return;
+        lastQueued = Date.now();
+        window.wdOutbox.add({
+          url: f.action,
+          body: new URLSearchParams(detail.data),
+          meta: { exercise: val(f, "set_exercise"), day: val(f, "set_day"), cells: cells },
+        });
+        current.parentNode.insertBefore(pendingRow(cells), current);
+        // The note belongs to the set just logged; the numbers stay as the
+        // start of the next one until the answer brings the recommendation.
+        var noteField = current.querySelector('textarea[name="notes"]');
+        if (noteField) noteField.value = "";
+        typedSince = null;
         if (window.wdStopwatch && window.wdStopwatch.pending) window.wdStopwatch.pending();
       });
 
-      document.addEventListener("wd-live-retrying", function () {
-        if (!pendingRow) return;
-        pendingRow.classList.add("wd-pending-retry");
-        var state = pendingRow.querySelector(".wd-pending-state");
-        if (state) state.textContent = T.retry;
+      // Typed into the row for the next set before the answer came: kept
+      // over the swap - the answer must never wipe what is being typed.
+      document.addEventListener("input", function (e) {
+        var row = e.target.closest && e.target.closest("tr");
+        if (!row || !row.querySelector("#weightInput") || !lastQueued) return;
+        typedSince = typedSince || {};
+        typedSince[e.target.name] = e.target.value;
       });
-
-      // Given up: the numbers go back to the row to type in; the pending row
-      // stays, marked, until a reload shows what the server has.
-      document.addEventListener("wd-live-failed", function () {
-        var form = document.getElementById("wdSetForm");
-        if (form) form.classList.remove("wd-live-busy");
-        if (heldRow) heldRow.classList.remove("wd-held");
-        if (typed && heldRow) {
-          Object.keys(typed).forEach(function (fieldName) {
-            var field = heldRow.querySelector('[name="' + fieldName + '"]');
-            if (field) field.value = typed[fieldName];
+      document.addEventListener("wd-swapped", function () {
+        if (typedSince) {
+          var weightInput = document.getElementById("weightInput"), row = weightInput && weightInput.closest("tr");
+          if (row) Object.keys(typedSince).forEach(function (name) {
+            var field = row.querySelector('[name="' + name + '"]');
+            if (field) { field.value = typedSince[name]; if (field.id === "weightInput") field.removeAttribute("data-wd-rec"); }
           });
         }
-        if (pendingRow) {
-          pendingRow.classList.remove("wd-pending-retry");
-          pendingRow.classList.add("wd-pending-failed");
-          var state = pendingRow.querySelector(".wd-pending-state");
-          if (state) state.textContent = T.failed;
-        }
-        pendingRow = heldRow = typed = null;
+        drawPending();
       });
-
-      // The answer replaced the whole region - the pending row with it.
-      document.addEventListener("wd-swapped", function () { pendingRow = heldRow = typed = null; });
+      drawPending();
     })();
   </script>
   <!-- Kg -> Lbs -> Other -> Kg toggle for the new-set weight field -->

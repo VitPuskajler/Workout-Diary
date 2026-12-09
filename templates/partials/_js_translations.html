@@ -5,3 +5,10 @@
   window.WD_T = {{ js_translations()|tojson }};
   window.wdT = function (text) { return window.WD_T[text] || text; };
 </script>
+{# Sets on their way to the server (static/js/outbox.js): every page of the
+   app sends what Training Session left in the queue - moving on to another
+   page before a set got through loses nothing. #}
+{% if current_user.is_authenticated %}
+<script>window.WD_USER = {{ current_user.user_id|tojson }};</script>
+<script src="{{ url_for('static', filename='js/outbox.js') }}"></script>
+{% endif %}
