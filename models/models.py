@@ -365,6 +365,24 @@ class SleepLog(db.Model):
     quality = Column(Integer, nullable=True)
     hours = Column(Float, nullable=True)
 
+
+# 13. Requests already done - Training Session sends a set in the background
+# (static/js/liveForm.js) and, when the signal drops, sends it again by
+# itself. Each send carries an id made in the browser; the first one is
+# written here before the set is logged, so the same id coming back again
+# logs nothing a second time. Rows older than REQUEST_RECEIPT_DAYS are
+# cleared as new ones come in. New table: see temp/add_request_receipts_table.py.
+REQUEST_RECEIPT_DAYS = 2
+
+
+class RequestReceipt(db.Model):
+    __tablename__ = "request_receipts"
+    __table_args__ = (UniqueConstraint("user_id", "request_id"),)
+    request_receipt_id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, db.ForeignKey("users.user_id"), nullable=False, index=True)
+    request_id = Column(String(64), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
 # 11. Progressions - ladders of exercises that are levels of one movement
 # (Front Lever Negative: tuck -> advanced tuck -> one leg -> straddle -> full).
 # Each level stays its own exercise - its icon, translation and logged sets are

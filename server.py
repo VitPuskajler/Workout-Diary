@@ -4,6 +4,7 @@ import re
 import secrets
 from datetime import date, datetime, timedelta
 from functools import wraps
+from urllib.parse import urlparse
 from flask import (
     Flask,
     abort,
@@ -32,14 +33,16 @@ from sqlalchemy import (
     desc,
     text,
 )
+from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 from wtforms import FloatField, IntegerField, PasswordField, StringField, SubmitField
 from wtforms.validators import DataRequired, EqualTo, NumberRange, ValidationError
 
 from models.db_setup import db
 from translations.i18n import LANGUAGES, current_language, js_translations, plural_forms, translate as _, translate_plural as _n
-from models.models import (BODY_MEASUREMENTS, FLEXABLE_MEASUREMENTS, SLEEP_HOURS_RANGE, SLEEP_QUALITY_RANGE, WEIGH_TIMES,
-                           BodyMeasurement, BodyWeight, CreatineIntake, Exercise, SleepLog, Users,
+from models.models import (BODY_MEASUREMENTS, FLEXABLE_MEASUREMENTS, REQUEST_RECEIPT_DAYS, SLEEP_HOURS_RANGE,
+                           SLEEP_QUALITY_RANGE, WEIGH_TIMES, BodyMeasurement, BodyWeight, CreatineIntake, Exercise,
+                           RequestReceipt, SleepLog, Users,
                            WorkoutPlan,
                            Mesocycles, load_user, utcnow)
 from workout_management.workout_management import  WorkoutManagement, english_exercise_name, fold_text, localized_name_column
@@ -640,9 +643,58 @@ def create_workout():
 def training_session_redirect():
     return redirect(url_for("training_session"))
 
+def _claim_request(request_id):
+    """True the first time this user sends `request_id` (static/js/liveForm.js
+    makes one per tap and sends it again, unchanged, when the signal drops),
+    False when it was done already - the set is in, log nothing again. No id
+    (an old page still open): True, as before. The receipt is committed
+    BEFORE the set is logged, so a second copy arriving while the first is
+    still being worked on cannot log it twice either."""
+    request_id = (request_id or "").strip()[:64]
+    if not request_id:
+        return True
+    user_id = current_user.user_id
+    db.session.add(RequestReceipt(user_id=user_id, request_id=request_id))
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return False
+    (db.session.query(RequestReceipt)
+     .filter(RequestReceipt.user_id == user_id,
+             RequestReceipt.created_at < utcnow() - timedelta(days=REQUEST_RECEIPT_DAYS))
+     .delete(synchronize_session=False))
+    db.session.commit()
+    return True
+
+
+def _back_to_training_session(response):
+    """The response is the usual Post/Redirect/Get back to this page."""
+    return (response is not None and getattr(response, "status_code", None) in (301, 302, 303)
+            and urlparse(response.location).path == url_for("training_session"))
+
+
 @app.route("/training_session", methods=["GET", "POST"])
 @login_required
 def training_session():
+    """GET: the page. POST: a button (Confirm, Repeat, the arrows...), then
+    back to the page. From the page's own background send (liveForm.js,
+    X-Requested-With: fetch) the page comes straight in the answer, not
+    after a redirect - one trip to the server instead of two, which on a
+    phone in the gym is most of the wait."""
+    if request.method != "POST":
+        return _training_session_page("GET")
+    response = None
+    if _claim_request(request.form.get("wd_request_id")):
+        response = _training_session_page("POST")
+        if not _back_to_training_session(response):
+            return response
+    if request.headers.get("X-Requested-With") == "fetch":
+        return _training_session_page("GET")
+    return response or redirect(url_for("training_session"))
+
+
+def _training_session_page(method):
     NOW = datetime.now()
     DATE = NOW.strftime("%d%m%Y")
     YEAR = NOW.strftime("%Y")
@@ -699,7 +751,7 @@ def training_session():
         chosen_exercise = exercises_in_workout[0]
         session["chosen_exercise"] = chosen_exercise
 
-    if request.method == "GET":
+    if method == "GET":
 
         # If the user made a selection, update `chosen_day` and store in session
         if load_workout_day is not None:
@@ -724,7 +776,7 @@ def training_session():
                 session["chosen_exercise"] = load_chosen_exercise
                 chosen_exercise = load_chosen_exercise
 
-    elif request.method == "POST":
+    elif method == "POST":
         if 'delete_set_button' in request.form:
             # Swiped left and confirmed (partials/_set_swipe_delete.html):
             # that one set goes, nothing typed is logged or saved.

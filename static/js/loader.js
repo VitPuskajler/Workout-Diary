@@ -69,6 +69,12 @@
         form.closest("[data-wd-no-loader]")) {
       return;
     }
+    // The same for one button of a form: Confirm on Training Session shows
+    // the set at once and sends it in the background (liveForm.js), so there
+    // is nothing to wait for.
+    if (e && e.submitter && e.submitter.closest && e.submitter.closest("[data-wd-no-loader]")) {
+      return;
+    }
 
     // e.submitter is the actual button that triggered a real form submit
     // (not the form itself). The onchange="this.form.submit()" selects and

@@ -335,6 +335,7 @@
     // SS off in Customization.
     var SIMPLE = {{ 'false' if current_user.stopwatch_advanced else 'true' }};
     var IDLE = 30 * 60 * 1000;                  // no set for 30 min -> off, next set starts afresh
+    var PENDING_MATCH = 2 * 60 * 1000;          // a tapped set and its server time: this close = the same set
     var NUDGE_AFTER = 90;                       // s of rest before the bar pulses, when nothing is prescribed
 
     var bar = document.getElementById("wd-sw");
@@ -392,7 +393,14 @@
         if (brandNewRun) {
           // The set was logged a moment ago, so it is also when the run began.
           st = { start: STATE.last, seen: STATE.last };
-        } else if (STATE.last !== st.seen && STATE.last !== st.before) {
+        } else if (st.pendingAt && STATE.last !== st.seen && STATE.last !== st.seenServer
+                   && Math.abs(STATE.last - st.pendingAt) < PENDING_MATCH) {
+          // The server's own time for the set tapped at pendingAt (pending()
+          // below): the same set, so the rest goes on from the tap, by this
+          // phone's clock. Its server time is kept to know it again later.
+          st.seenServer = STATE.last;
+          delete st.pendingAt;
+        } else if (STATE.last !== st.seen && STATE.last !== st.seenServer && STATE.last !== st.before) {
           // Not the set that was the newest when Start was tapped (the last one
           // before a Finish, say) - it is no part of this run. Compared by the
           // server's own timestamp, so the phone's clock cannot matter.
@@ -400,6 +408,7 @@
           // time exercising after Finish.
           if (!st.first) st.first = STATE.last;
           st.seen = STATE.last;                   // a new rest, from this set - superset or not
+          delete st.seenServer; delete st.pendingAt;
           st.view = "lap";                        // and brings the rest clock back
           st.lapAt = null; st.laps = 0;           // laps belong to the gap before it
         }
@@ -882,6 +891,18 @@
         st = load();
         seeSets();
         fit();
+        render();
+      },
+      // A set tapped this moment, still on its way to the server
+      // (liveForm.js): the rest starts now, by this phone's clock, and keeps
+      // going from the tap when the server's time for the set comes with
+      // update() - seeSets() knows it as the same set (pendingAt).
+      pending: function () {
+        var tapped = Date.now();
+        STATE = Object.assign({}, STATE, { last: tapped });
+        st = load();
+        seeSets();
+        if (st) { st.pendingAt = tapped; save(); }
         render();
       },
     };

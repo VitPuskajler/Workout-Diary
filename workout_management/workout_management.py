@@ -1396,6 +1396,15 @@ class WorkoutManagement:
             # Band in kg (band_mode says whether it helps or resists); blank
             # or 0 = no band.
             exercise_entry_add.band_kg = _optional_number(submitted_data.get("band"), float, 0.0) or None
+            # How long ago Confirm was tapped, when it took a while to get
+            # here (liveForm.js sends again by itself when the signal drops):
+            # the set is logged at the tap, not when it finally arrived - the
+            # rest timer and the gaps between sets go by it. Counted by the
+            # phone's clock between two of its own moments, so a phone whose
+            # clock is off makes no difference.
+            age_ms = _optional_number(submitted_data.get("wd_age_ms"), int, 0)
+            if 0 < age_ms <= self.SET_AGE_LIMIT_MS:
+                exercise_entry_add.logged_at = utcnow() - timedelta(milliseconds=age_ms)
             self._stamp_stopwatch(exercise_entry_add, session_id)
             db.session.add(exercise_entry_add)
             db.session.commit()
@@ -1404,6 +1413,10 @@ class WorkoutManagement:
             db.session.rollback()
             print(f"add_set_to_db: rolling back, {e} (line {inspect.currentframe().f_lineno})")
             return None
+
+    # The longest a set may have waited on the phone for a signal and still
+    # be logged at the tap (add_set_to_db, wd_age_ms).
+    SET_AGE_LIMIT_MS = 15 * 60 * 1000
 
     # What a step up in weight is, by unit: 2.5 kg, 5 lbs (about the same),
     # one notch on a machine's own scale.
