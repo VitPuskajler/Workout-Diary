@@ -1183,26 +1183,30 @@ def exercise_ladders_for_page():
     return out
 
 
+def _exercise_icon_slug_for(exercise_name):
+    slug = exercise_icon_choices().get(exercise_name) or exercise_icon_slug(exercise_name)
+    return slug if slug in _EXERCISE_ICON_SET else None
+
+
+def exercise_icon(exercise_name):
+    """The exercise's drawing (URL), or None when it has none yet."""
+    slug = _exercise_icon_slug_for(exercise_name)
+    return slug and url_for("static", filename=f"icons/exercises/{slug}.svg")
+
+
+def exercise_icon_moving(exercise_name):
+    """The same drawing playing its rep, or None when it has no moving one."""
+    slug = _exercise_icon_slug_for(exercise_name)
+    if slug not in _EXERCISE_ICON_ANIMATED_SET:
+        return None
+    return url_for("static", filename=f"icons/exercises/anim/{slug}.svg")
+
+
 @app.context_processor
 def inject_exercise_icons():
     """exercise_icon("Pull-Up") -> the icon's URL, or None for an exercise that
     has no drawing yet: the one picked on /admin/exercises, else the drawing
     named after the exercise. The others are the same data for page scripts."""
-    def slug_for(exercise_name):
-        slug = exercise_icon_choices().get(exercise_name) or exercise_icon_slug(exercise_name)
-        return slug if slug in _EXERCISE_ICON_SET else None
-
-    def exercise_icon(exercise_name):
-        slug = slug_for(exercise_name)
-        return slug and url_for("static", filename=f"icons/exercises/{slug}.svg")
-
-    def exercise_icon_moving(exercise_name):
-        """The same drawing playing its rep, or None when it has no moving one."""
-        slug = slug_for(exercise_name)
-        if slug not in _EXERCISE_ICON_ANIMATED_SET:
-            return None
-        return url_for("static", filename=f"icons/exercises/anim/{slug}.svg")
-
     return {
         "exercise_icon": exercise_icon,
         "exercise_icon_moving": exercise_icon_moving,
@@ -2257,6 +2261,24 @@ def save_session_note():
     if not db_operations.save_session_note(note):
         return jsonify({"ok": False, "error": _("No set logged today to put the note on.")}), 400
     return jsonify({"ok": True})
+
+
+@app.route("/session/progress")
+@login_required
+def session_progress():
+    """The stopwatch's Finish on Training Session: today's best set of each
+    exercise against the same plan day last week and in week 1 of the
+    mesocycle (WorkoutManagement.finish_progress), with each exercise's
+    shown name and drawing - the moving one where there is one."""
+    data = db_operations.finish_progress()
+    if not data:
+        return jsonify({"ok": False})
+    fallback = url_for("static", filename="icons/exercises/dumbbell-bicep-curl.svg")
+    for row in data["rows"]:
+        name = row.pop("exercise")
+        row["label"] = exercise_label(name)
+        row["icon"] = exercise_icon_moving(name) or exercise_icon(name) or fallback
+    return jsonify({"ok": True, **data})
 
 
 @app.route("/progress/update_entry", methods=["POST"])

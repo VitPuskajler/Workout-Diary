@@ -209,7 +209,59 @@
   .wd-sw[data-phase="rest"] .wd-sw-flag { display: block; }
 
   /* SSet off in Customization: no SSet button. */
-  .wd-sw[data-mode="simple"] .wd-sw-ss { display: none !important; }</style>
+  .wd-sw[data-mode="simple"] .wd-sw-ss { display: none !important; }
+
+  /* After the Finish note, on Training Session: today's progress, one row
+     per exercise - its moving drawing, today's best set, and how it compares
+     with the same plan day last week and in week 1 of the mesocycle. Nearly
+     the whole screen. Light like the pages, dark when the phone is in dark
+     mode; the drawings sit on a light tile either way. */
+  .wd-prog {
+    --p-bg: #fff; --p-fg: #212529; --p-soft: #6c757d; --p-line: #e9ecef; --p-chip: #f1f3f5; --p-tile: #f1f3f5;
+    --p-up: #198754; --p-same: #6c757d; --p-down: #dc3545; --p-none: #adb5bd;
+    --p-tag: #9a6b00; --p-tag-line: #f0d48a;
+    position: fixed; inset: 3vh 3vw; display: flex; flex-direction: column; max-width: 640px; margin: 0 auto;
+    background: var(--p-bg); color: var(--p-fg); border-radius: 20px; box-shadow: 0 10px 40px rgba(0, 0, 0, .35);
+    overflow: hidden; touch-action: pan-y;
+  }
+  @media (prefers-color-scheme: dark) {
+    .wd-prog {
+      --p-bg: #16181d; --p-fg: #e9ecef; --p-soft: #8b929c; --p-line: #262a33; --p-chip: #22262e; --p-tile: #f1f3f5;
+      --p-up: #3ddc84; --p-same: #adb5bd; --p-down: #ff8a8a; --p-none: #6c757d;
+      --p-tag: #ffc107; --p-tag-line: #5a4a12;
+    }
+  }
+  .wd-prog header { padding: 18px 18px 10px; text-align: center; }
+  .wd-prog-meta { font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--p-soft); }
+  .wd-prog h2 { margin: 4px 0 10px; font-size: 1.45rem; font-weight: 700; }
+  .wd-prog-chips { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+  .wd-prog-chips span { font-size: .78rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--p-chip); }
+  .wd-prog-cols, .wd-prog-row { display: grid; grid-template-columns: 46px minmax(0, 1fr) 80px 84px; gap: 8px; align-items: center; }
+  .wd-prog-cols { padding: 10px 16px 6px; font-size: .68rem; line-height: 1.15; text-transform: uppercase; letter-spacing: .03em; color: var(--p-soft); border-bottom: 1px solid var(--p-line); }
+  .wd-prog-cols span:nth-child(n+3) { text-align: center; }
+  .wd-prog-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px; }
+  .wd-prog-row { padding: 8px 0; border-bottom: 1px solid var(--p-line); animation: wd-prog-in .45s both; }
+  @keyframes wd-prog-in { from { opacity: 0; transform: translateY(8px); } }
+  @media (prefers-reduced-motion: reduce) { .wd-prog-row { animation: none; } }
+  .wd-prog-ico { width: 46px; height: 46px; border-radius: 14px; background: var(--p-tile); display: grid; place-items: center; }
+  .wd-prog-ico img { width: 40px; height: 40px; }
+  .wd-prog-name b { display: block; font-size: .88rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+  .wd-prog-name small { display: block; margin-top: 3px; font-size: .78rem; color: var(--p-soft); font-variant-numeric: tabular-nums; }
+  .wd-prog-d { text-align: center; font-variant-numeric: tabular-nums; }
+  .wd-prog-d strong { display: block; white-space: nowrap; font-size: .92rem; font-weight: 700; }
+  .wd-prog-d em { display: block; font-style: normal; font-size: .7rem; opacity: .75; }
+  .wd-prog-d svg { display: block; margin: 0 auto 2px; }
+  .wd-prog .up { color: var(--p-up); } .wd-prog .same { color: var(--p-same); } .wd-prog .down { color: var(--p-down); }
+  .wd-prog-d.none { color: var(--p-none); }
+  .wd-prog-d.none strong { font-weight: 500; }
+  .wd-prog-row.skip { opacity: .5; }
+  .wd-prog-row.skip .wd-prog-ico { filter: grayscale(1); }
+  .wd-prog-tag { grid-column: 3 / 5; text-align: center; font-size: .75rem; font-weight: 600; color: var(--p-tag);
+    border: 1px dashed var(--p-tag-line); border-radius: 10px; padding: 6px 4px; }
+  .wd-prog-note { margin: 10px 0 4px; padding: 8px 10px; border-left: 3px solid #ffc107; font-size: .82rem; color: var(--p-soft); white-space: pre-line; }
+  .wd-prog-foot { padding: 8px 16px 16px; }
+  .wd-prog-foot p { margin: 0 0 10px; font-size: .7rem; text-align: center; color: var(--p-soft); }
+  .wd-prog-foot button { width: 100%; border: 0; border-radius: 14px; padding: 13px; font-size: 1rem; font-weight: 700; color: #fff; background: #198754; }</style>
 
 <div class="wd-sw" id="wd-sw" data-phase="off" data-mode="{{ 'advanced' if current_user.stopwatch_advanced else 'simple' }}" role="timer" aria-label="{{ _("Workout stopwatch") }}">
   <button type="button" class="wd-sw-stop" id="wd-sw-stop" aria-label="{{ _("Finish workout") }}">
@@ -276,6 +328,30 @@
     </div>
   </div>
 </div>
+
+{# Training Session only (sw_progress): today's progress, after the note.
+   Filled by the script below from /session/progress. #}
+{% if sw_progress %}
+<div class="wd-sw-modal" id="wd-sw-progress" role="dialog" aria-modal="true" aria-labelledby="wd-prog-title"
+  data-url="{{ url_for('session_progress') }}">
+  <section class="wd-prog">
+    <header>
+      <div class="wd-prog-meta" id="wd-prog-meta"></div>
+      <h2 id="wd-prog-title">{{ _("Your progress") }}</h2>
+      <div class="wd-prog-chips" id="wd-prog-chips"></div>
+    </header>
+    <div class="wd-prog-cols">
+      <span></span><span>{{ _("Exercise · today") }}</span>
+      <span>{{ _("since last week") }}</span><span>{{ _("since the mesocycle began") }}</span>
+    </div>
+    <div class="wd-prog-list" id="wd-prog-list"></div>
+    <div class="wd-prog-foot">
+      <p>{{ _("The best set of each exercise is compared: more kilos first, on the same weight more reps.") }}</p>
+      <button type="button" id="wd-prog-done">{{ _("Done") }}</button>
+    </div>
+  </section>
+</div>
+{% endif %}
 
 {# The exercises SSet can pair: the day's plan (Training Session) or what
    is on today's list (Intuitive Training) - English names, shown translated. #}
@@ -735,7 +811,7 @@
     var summary = document.getElementById("wd-sw-summary");
     var summaryTime = document.getElementById("wd-sw-summary-time");
     var summaryClose = document.getElementById("wd-sw-summary-close");
-    summaryClose.addEventListener("click", function () { summary.classList.remove("open"); });
+    summaryClose.addEventListener("click", function () { closeSummary(); });
 
     // The note for the training log. Training Session lists what its day
     // table (#exercisePreview, sets still to do) has left; Freestyle has no
@@ -769,14 +845,165 @@
         body: JSON.stringify({ note: noteField.value })
       }).then(function (r) { return r.json().catch(function () { return {}; }); })
         .then(function (res) {
-          if (res.ok) { noteMsg.textContent = noteSave.dataset.saved; setTimeout(function () { summary.classList.remove("open"); }, 900); }
+          if (res.ok) { noteMsg.textContent = noteSave.dataset.saved; setTimeout(closeSummary, 900); }
           else { noteMsg.textContent = res.error || noteSave.dataset.offline; }
         })
         .catch(function () { noteMsg.textContent = noteSave.dataset.offline; })
         .then(function () { noteSave.disabled = false; });
     });
     // A tap beside the card closes it too.
-    summary.addEventListener("click", function (e) { if (e.target === summary) summary.classList.remove("open"); });
+    summary.addEventListener("click", function (e) { if (e.target === summary) closeSummary(); });
+
+    // Training Session: after the note, today's progress (#wd-sw-progress,
+    // /session/progress). Asked for at Finish - once the sets still on their
+    // way (static/js/outbox.js) are in, so the last one counts - and shown
+    // when the note pop-up closes. If the answer is late it still opens,
+    // just not long after: a pop-up out of nowhere minutes later would be
+    // a surprise. No answer, no pop-up; nothing else waits for it.
+    var progress = document.getElementById("wd-sw-progress");
+    var progressData = null, progressAsked = 0, summaryClosedAt = 0, progressTime = "";
+    var PT = {{ {"reps": _("reps"), "same": _("same"), "better": _("better"), "weaker": _("weaker"),
+                 "first": _("first time"), "skipped": _("skipped today"),
+                 "week": _("week {n}"), "weekOf": _("week {n} of {total}"),
+                 "sets": _("{done}/{planned} sets")}|tojson }};
+    function closeSummary() {
+      summary.classList.remove("open");
+      summaryClosedAt = Date.now();
+      showProgress();
+    }
+    function loadProgress(took) {
+      if (!progress) return;
+      var asked = progressAsked = Date.now();
+      progressData = null; summaryClosedAt = 0; progressTime = took;
+      (function ask() {
+        if (asked !== progressAsked) return;
+        var queue = window.wdOutbox ? window.wdOutbox.items() : [];
+        if (queue.length && Date.now() - asked < 15000) { setTimeout(ask, 400); return; }
+        fetch(progress.dataset.url, { credentials: "same-origin", headers: { "Accept": "application/json" } })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            if (asked !== progressAsked || !res || !res.ok) return;
+            progressData = res;
+            showProgress();
+          })
+          .catch(function () { });
+      })();
+    }
+    function showProgress() {
+      if (!progress || !progressData || !summaryClosedAt || summary.classList.contains("open")) return;
+      if (Date.now() - summaryClosedAt > 8000) { progressData = null; return; }
+      renderProgress(progressData);
+      progressData = null;
+      progress.classList.add("open");
+      document.getElementById("wd-prog-list").scrollTop = 0;
+      document.getElementById("wd-prog-done").focus();
+    }
+    if (progress) {
+      document.getElementById("wd-prog-done").addEventListener("click", function () { progress.classList.remove("open"); });
+      progress.addEventListener("keydown", function (e) {
+        e.stopPropagation();
+        if (e.key === "Escape") progress.classList.remove("open");
+      });
+    }
+    var num = new Intl.NumberFormat(document.documentElement.lang || undefined, { maximumFractionDigits: 2 });
+    function unitOf(best) { return best.unit === "other" ? "" : " kg"; }
+    function bestText(row) {
+      var b = row.best, parts = [];
+      if (b.weight) parts.push(num.format(b.weight) + unitOf(b));
+      var amount = row.timed ? num.format(b.reps) + " s" : (b.weight ? num.format(b.reps) : num.format(b.reps) + " " + PT.reps);
+      return parts.length ? parts[0] + (row.timed ? " · " : " × ") + amount : amount;
+    }
+    function tone(d) { return !d ? "none" : d.kind === "same" ? "same" : d.value > 0 ? "up" : "down"; }
+    function deltaText(d, row) {
+      if (!d) return "—";
+      if (d.kind === "same") return "● " + PT.same;
+      var size = num.format(Math.abs(d.value));
+      var what = d.kind === "kg" ? size + unitOf(row.best) : row.timed ? size + " s" : size + " " + PT.reps;
+      return (d.value > 0 ? "▲ " : "▼ ") + what;
+    }
+    function pctText(d) {
+      if (!d) return PT.first;
+      if (d.kind === "same" || d.pct === null || d.pct === undefined) return "";
+      return (d.pct > 0 ? "+" : d.pct < 0 ? "−" : "") + Math.abs(d.pct) + " %";
+    }
+    function sparkline(values) {
+      var pts = [];
+      values.forEach(function (v, i) { if (v !== null && v !== undefined) pts.push([i, v]); });
+      if (pts.length < 2) return null;
+      var W = 70, H = 22, pad = 4, last = (values.length - 1) || 1;
+      var ys = pts.map(function (p) { return p[1]; });
+      var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
+      var xy = pts.map(function (p) {
+        return [pad + p[0] / last * (W - 2 * pad), hi === lo ? H / 2 : H - pad - (p[1] - lo) / (hi - lo) * (H - 2 * pad)];
+      });
+      var ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+      svg.setAttribute("aria-hidden", "true");
+      var line = document.createElementNS(ns, "polyline");
+      line.setAttribute("points", xy.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" "));
+      line.setAttribute("fill", "none"); line.setAttribute("stroke", "currentColor"); line.setAttribute("stroke-width", "2");
+      line.setAttribute("stroke-linecap", "round"); line.setAttribute("stroke-linejoin", "round");
+      var dot = document.createElementNS(ns, "circle"), end = xy[xy.length - 1];
+      dot.setAttribute("cx", end[0]); dot.setAttribute("cy", end[1]); dot.setAttribute("r", "3"); dot.setAttribute("fill", "currentColor");
+      svg.appendChild(line); svg.appendChild(dot);
+      return svg;
+    }
+    function el(tag, cls, text) {
+      var node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+    function renderProgress(data) {
+      var week = data.weeks && data.week <= data.weeks
+        ? PT.weekOf.replace("{n}", data.week).replace("{total}", data.weeks)
+        : PT.week.replace("{n}", data.week);
+      document.getElementById("wd-prog-meta").textContent = [data.day, week, progressTime].filter(Boolean).join(" · ");
+      var count = { up: 0, same: 0, down: 0 };
+      var list = document.getElementById("wd-prog-list");
+      list.textContent = "";
+      data.rows.forEach(function (row, i) {
+        var line = el("div", "wd-prog-row");
+        line.style.animationDelay = (i * 0.07) + "s";
+        var tile = el("div", "wd-prog-ico"), img = el("img");
+        img.src = row.icon; img.alt = ""; img.loading = "eager";
+        tile.appendChild(img); line.appendChild(tile);
+        var name = el("div", "wd-prog-name");
+        name.appendChild(el("b", "", row.label));
+        line.appendChild(name);
+        if (!row.best) {
+          line.classList.add("skip");
+          line.appendChild(el("div", "wd-prog-tag", PT.skipped));
+          list.appendChild(line);
+          return;
+        }
+        var detail = bestText(row);
+        if (row.planned && row.sets < row.planned) {
+          detail += " · " + PT.sets.replace("{done}", row.sets).replace("{planned}", row.planned);
+        }
+        name.appendChild(el("small", "", detail));
+        [row.week, row.start].forEach(function (d, col) {
+          var t = tone(d);
+          if (col === 0 && t !== "none") count[t] += 1;
+          var cell = el("div", "wd-prog-d " + t);
+          if (col === 1) {
+            var svg = sparkline(row.spark || []);
+            if (svg) cell.appendChild(svg);
+          }
+          cell.appendChild(el("strong", "", deltaText(d, row)));
+          cell.appendChild(el("em", "", pctText(d)));
+          line.appendChild(cell);
+        });
+        list.appendChild(line);
+      });
+      var why = noteField.value.trim();
+      if (why && data.rows.some(function (row) { return !row.best; })) list.appendChild(el("div", "wd-prog-note", why));
+      var chips = document.getElementById("wd-prog-chips");
+      chips.textContent = "";
+      [["up", "▲", PT.better], ["same", "●", PT.same], ["down", "▼", PT.weaker]].forEach(function (c) {
+        if (count[c[0]]) chips.appendChild(el("span", c[0], c[1] + " " + count[c[0]] + " " + c[2]));
+      });
+    }
     stopBtn.addEventListener("click", function () { modal.classList.add("open"); });
     document.getElementById("wd-sw-continue").addEventListener("click", function () {
       modal.classList.remove("open");
@@ -796,6 +1023,7 @@
           document.getElementById("wd-sw-summary-ex").textContent = fmt(end - st.first);
         }
         fillLeftovers();
+        loadProgress(fmt(end - st.start));
         summary.classList.add("open");
         summaryClose.focus();
       }

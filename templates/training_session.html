@@ -1026,7 +1026,7 @@
     })();
   </script>
 
-  {% with sw_exercise=chosen_exercise, sw_colored=true, sw_exercises=exercises_to_display %}
+  {% with sw_exercise=chosen_exercise, sw_colored=true, sw_exercises=exercises_to_display, sw_progress=true %}
   {% include "partials/_stopwatch.html" %}
   {% endwith %}
   {% include "partials/_focus_mode.html" %}

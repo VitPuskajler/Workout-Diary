@@ -3406,6 +3406,125 @@ class WorkoutManagement:
         db.session.commit()
         return True
 
+    # --- The stopwatch's Finish: today's progress, exercise by exercise ------
+
+    @staticmethod
+    def _heaviest_set(rows):
+        """The day's best set of one exercise: the heaviest, and of the
+        heaviest the one with the most reps - more kilos always outrank more
+        reps. rows: (reps, weight, unit). Always in kilos: a set logged in
+        lbs is turned into kg; "other" (a machine's own scale) stays as it is."""
+        best = None
+        for reps, weight, unit in rows:
+            kg = round(lbs_to_kg(weight) if weight and unit == "lbs" else (weight or 0), 1)
+            key = (kg, reps or 0)
+            if best is None or key > best[0]:
+                best = (key, reps or 0, kg, "other" if unit == "other" else "kg")
+        return best
+
+    @staticmethod
+    def _progress_delta(today, before):
+        """How today's best set compares with an earlier one, kilos first:
+        {"kind": "kg" | "reps" | "same", "value", "pct"}; None with nothing
+        to compare. A heavier set counts as better even with fewer reps; on
+        the same weight the reps decide. The kilo difference's unit: kg (see _heaviest_set)."""
+        if not today or not before:
+            return None
+        (kg_now, reps_now) = today[0]
+        (kg_then, reps_then) = before[0]
+        if abs(kg_now - kg_then) >= 0.05:
+            value = round(kg_now - kg_then, 1)
+            pct = round((kg_now - kg_then) / kg_then * 100) if kg_then else None
+            return {"kind": "kg", "value": value, "pct": pct}
+        if reps_now != reps_then:
+            pct = round((reps_now - reps_then) / reps_then * 100) if reps_then else None
+            return {"kind": "reps", "value": reps_now - reps_then, "pct": pct}
+        return {"kind": "same", "value": 0, "pct": 0}
+
+    def finish_progress(self):
+        """Today's workout next to the same plan day a week ago and at the
+        start of the mesocycle - the pop-up after the stopwatch's Finish on
+        Training Session. Today's workout is the session of the newest set
+        logged today, as for the Finish note. None when there is none, or it
+        was a Freestyle one (no plan day to compare with)."""
+        user_id = self.current_user_id_db()
+        today = datetime.combine(date.today(), datetime.min.time())
+        session_id = (
+            db.session.query(Sessions.session_id)
+            .join(ExerciseEntries, ExerciseEntries.session_id == Sessions.session_id)
+            .filter(Sessions.user_id == user_id, Sessions.session_date >= today)
+            .order_by(desc(ExerciseEntries.logged_at), desc(ExerciseEntries.entry_id))
+            .limit(1)
+            .scalar()
+        )
+        if session_id is None:
+            return None
+        current = db.session.get(Sessions, session_id)
+        workout = db.session.get(WorkoutPlan, current.workout_id) if current.workout_id else None
+        if workout is None or workout.workout_name == "c":
+            return None
+
+        # Every session of this plan day with a set in it, oldest first:
+        # the plan day belongs to one mesocycle, so the first is its week 1.
+        sessions = [
+            sid for (sid,) in db.session.query(Sessions.session_id)
+            .filter(Sessions.user_id == user_id, Sessions.workout_id == workout.workout_id,
+                    Sessions.session_date <= current.session_date,
+                    Sessions.session_id.in_(db.session.query(ExerciseEntries.session_id)))
+            .order_by(Sessions.session_date, Sessions.session_id)
+        ]
+        if session_id not in sessions:
+            sessions.append(session_id)
+        sessions = sessions[:sessions.index(session_id) + 1]
+
+        sets = {}  # (session_id, exercise_id) -> [(reps, weight, unit)]
+        for sid, exercise_id, reps, weight, unit in (
+            db.session.query(ExerciseEntries.session_id, ExerciseEntries.exercise_id,
+                             ExerciseEntries.reps, ExerciseEntries.weight, ExerciseEntries.unit)
+            .filter(ExerciseEntries.session_id.in_(sessions))
+        ):
+            sets.setdefault((sid, exercise_id), []).append((reps, weight, unit))
+
+        # The plan's exercises in their order, then any done today off-plan.
+        plan = self._workout_exercises_ordered(workout.workout_id)
+        order = [x.exercise_id for x in plan]
+        prescribed = {x.exercise_id: x.prescribed_sets for x in plan}
+        for (sid, exercise_id) in sets:
+            if sid == session_id and exercise_id not in order:
+                order.append(exercise_id)
+        names = dict(db.session.query(Exercise.exercise_id, Exercise.exercise_name)
+                     .filter(Exercise.exercise_id.in_(order)))
+        timed = {eid for (eid,) in db.session.query(Exercise.exercise_id)
+                 .filter(Exercise.exercise_id.in_(order), Exercise.is_timed.is_(True))}
+
+        rows = []
+        for exercise_id in order:
+            history = [self._heaviest_set(sets.get((sid, exercise_id), [])) for sid in sessions]
+            now = history[-1]
+            earlier = [b for b in history[:-1] if b]
+            # The line: kilos while they change, else reps (seconds) - the
+            # same order as the comparison, kilos first.
+            weighted = len({b[0][0] for b in history if b}) > 1
+            spark = [None if not b else (b[0][0] if weighted else b[1]) for b in history]
+            rows.append({
+                "exercise": names.get(exercise_id, ""),
+                "timed": exercise_id in timed,
+                "sets": len(sets.get((session_id, exercise_id), [])),
+                "planned": prescribed.get(exercise_id) or 0,
+                "best": None if not now else {"reps": now[1], "weight": now[2], "unit": now[3]},
+                "week": self._progress_delta(now, earlier[-1] if earlier else None),
+                "start": self._progress_delta(now, earlier[0] if earlier else None),
+                "spark": spark,
+            })
+
+        mesocycle = db.session.get(Mesocycles, workout.mesocycle_id) if workout.mesocycle_id else None
+        return {
+            "day": workout.workout_name,
+            "week": len(sessions),
+            "weeks": mesocycle.mesocycle_duration_weeks if mesocycle else None,
+            "rows": rows,
+        }
+
     @staticmethod
     def _md_cell(value):
         """Make a value safe to sit inside a markdown table cell."""
