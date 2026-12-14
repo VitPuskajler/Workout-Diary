@@ -48,6 +48,7 @@ from models.models import (BODY_MEASUREMENTS, FLEXABLE_MEASUREMENTS, REQUEST_REC
 from workout_management.workout_management import  WorkoutManagement, english_exercise_name, fold_text, localized_name_column
 from workout_management.progressions import catalog_info as progression_catalog_info, ladders as progression_ladders
 from workout_management.progressions import choices as level_choices
+from workout_management.activities import activity_catalog
 
 app = Flask(__name__, instance_relative_config=True)
 
@@ -613,6 +614,9 @@ def create_workout():
         # Call function to overwrite exercise
         overwrite_exercise(submitted_data, workouts_id)
 
+        # Gym / Activity switch of each day.
+        db_operations.set_day_kinds(submitted_data, weekly, workouts_id)
+
         # Use the PRG pattern: Redirect to prevent resubmission.
         #
         # "next" is set only by the unsaved-changes dialog, so that saving on
@@ -636,6 +640,7 @@ def create_workout():
         exe_order=order,
         user_exe=jinja_exercises,
         mesocycle_name=current_mesocycle_name(),
+        day_kinds=db_operations.day_kinds(workouts_id),
     )
 
 # Training session ---------------------------------------------------------
@@ -914,7 +919,53 @@ def _training_session_page(method):
         default_unit=default_unit,
         # the day's index, for the reorder mode's order_<day> field
         order_day=workout_key,
+        **_activity_context(workout_id, workout_key, chosen_day),
     )
+
+
+def _activity_context(workouts_id, day_key, chosen_day):
+    """Training Session's activities: whether the chosen day is an activity
+    day (the sport is picked there, not the exercises), what was logged on
+    it today, and the catalog for the activity form - the activities used
+    lately first."""
+    kinds = db_operations.day_kinds(workouts_id)
+    workout = workouts_id[day_key] if chosen_day and day_key < len(workouts_id) else None
+    recent = db_operations.recent_activity_keys()
+    catalog = activity_catalog(_)
+    catalog.sort(key=lambda a: recent.index(a["key"]) if a["key"] in recent else len(recent))
+    return {
+        "activity_day": bool(workout) and kinds[day_key] == "activity",
+        "today_activities": db_operations.today_activities(workout, current_language() != "en") if workout else [],
+        "activity_catalog_data": catalog,
+        "activity_recent": recent[:3],
+    }
+
+
+@app.route("/activity/log", methods=["POST"])
+@login_required
+def log_activity():
+    """Training Session's activity form - onto today's session of the day it
+    was sent from (form field "day", the plan day's name)."""
+    weekly, names, workouts_id = find_users_weeks()
+    if weekly is None:
+        return redirect(url_for("home"))
+    day = request.form.get("day")
+    key = next((i for i, name in enumerate(names) if name == day), None)
+    ok, message = db_operations.log_activity(key, workouts_id, request.form)
+    flash(message, "success" if ok else "warning")
+    return redirect(url_for("training_session"))
+
+
+@app.route("/activity/delete", methods=["POST"])
+@login_required
+def delete_activity():
+    try:
+        entry_id = int(request.form.get("activity_id") or 0)
+    except ValueError:
+        entry_id = 0
+    if db_operations.delete_activity(entry_id):
+        flash(_("Activity deleted."), "success")
+    return redirect(url_for("training_session"))
 
 # --------------------------------------------------------------------------
 @app.route("/execute_workout_plan_exercises")

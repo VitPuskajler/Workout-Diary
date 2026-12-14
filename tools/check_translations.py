@@ -37,7 +37,9 @@ def collect():
     singles, plurals = set(DYNAMIC), set()
     files = (glob.glob(os.path.join(ROOT, "templates", "**", "*.html"), recursive=True)
              + [os.path.join(ROOT, "server.py"),
-                os.path.join(ROOT, "workout_management", "workout_management.py")]
+                os.path.join(ROOT, "workout_management", "workout_management.py"),
+                # The activity catalog: its labels are marked with a no-op _().
+                os.path.join(ROOT, "workout_management", "activities.py")]
              + glob.glob(os.path.join(ROOT, "static", "js", "*.js")))
     for path in files:
         with open(path, encoding="utf-8") as handle:

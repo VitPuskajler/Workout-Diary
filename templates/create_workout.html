@@ -43,6 +43,21 @@
     /* Saving without leaving the page (AJAX): the plan dims and holds still
        until the answer is back; a small note above the Save bar says how
        it went. */
+    /* Gym / Activity switch under the day's name. An activity day shows
+       the card instead of its exercise table (kept, only hidden). */
+    .wd-kind { display: flex; justify-content: center; gap: 0; margin: 6px auto 0; width: max-content;
+      border: 1px solid #ced4da; border-radius: 999px; overflow: hidden; background: #fff; }
+    .wd-kind-btn { padding: 3px 14px; font-size: .85rem; font-weight: 600; color: #6c757d; cursor: pointer; user-select: none; }
+    .wd-kind .btn-check:checked + .wd-kind-btn { background: #198754; color: #fff; }
+    .wd-kind .btn-check:focus-visible + .wd-kind-btn { outline: 2px solid #86b7fe; outline-offset: -2px; }
+    .wd-activity-day { display: none; margin: 4px auto 0; max-width: 420px; padding: 16px 14px; text-align: center;
+      border: 1px dashed #9ec5fe; border-radius: 14px; background: #f3f8ff; }
+    .wd-activity-day strong { display: block; margin: 4px 0; }
+    .wd-activity-day p { margin: 0; font-size: .9rem; color: #495057; }
+    .wd-activity-icons { display: flex; justify-content: center; gap: 6px; }
+    .wd-activity-icons img { width: 36px; height: 36px; }
+    .wd-day-name:has(input[value="activity"]:checked) + div > .wd-activity-day { display: block; }
+    .wd-day-name:has(input[value="activity"]:checked) + div > table { display: none; }
     #wd_plan_area.wd-saving tbody[data-day],
     #wd_plan_area.wd-saving .wd-day-name {
       opacity: .55;
@@ -707,9 +722,28 @@
             placeholder=" {{ _("Workout Name, optional") }} " />
 
           {% endif %}
+          {# Gym or Activity: an activity day (a swim, a run...) has no
+             exercises - the sport is picked on the day, in Training Session.
+             Its exercises, if it had any, stay in the plan, just hidden. #}
+          {% set kind = day_kinds[x] if day_kinds and x < day_kinds|length else "gym" %}
+          <div class="wd-kind" role="radiogroup" aria-label="{{ _("Kind of day") }}">
+            <input type="radio" class="btn-check" name="kind_{{x}}" id="kind_gym_{{x}}" value="gym"
+              autocomplete="off"{% if kind == "gym" %} checked{% endif %}>
+            <label class="wd-kind-btn" for="kind_gym_{{x}}">{{ _("Gym") }}</label>
+            <input type="radio" class="btn-check" name="kind_{{x}}" id="kind_act_{{x}}" value="activity"
+              autocomplete="off"{% if kind == "activity" %} checked{% endif %}>
+            <label class="wd-kind-btn" for="kind_act_{{x}}">{{ _("Activity") }}</label>
+          </div>
           </div>
 
           <div class="mb-5">
+          <div class="wd-activity-day">
+            <div class="wd-activity-icons" aria-hidden="true">
+              {%- for key in ["run", "swim", "bike", "climb", "ski", "racket"] %}<img src="{{ url_for('static', filename='icons/activities/' ~ key ~ '.svg') }}" alt="">{% endfor -%}
+            </div>
+            <strong>{{ _("Activity day") }}</strong>
+            <p>{{ _("Swimming, running, climbing... - you pick what you did on the day, in Training Session. It can be different every week.") }}</p>
+          </div>
           <table class="table table-striped text-center mb-2">
             <thead>
               <tr>

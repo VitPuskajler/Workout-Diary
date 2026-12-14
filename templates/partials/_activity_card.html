@@ -1,0 +1,20 @@
+{# One logged activity as a card: icon, name, the numbers, the note.
+   Tapped, it opens for editing (static/js/activity.js). Used under the
+   form on an activity day and as a row of the plan on a gym day; the
+   styles live in partials/_activity.html. #}
+{% macro act_card(a) -%}
+<button type="button" class="wd-act-card" data-act-edit="{{ a.edit | tojson | forceescape }}">
+  <img class="wd-act-card-icon" src="{{ url_for('static', filename='icons/activities/' ~ a.icon ~ '.svg') }}" alt="">
+  <span class="wd-act-card-body">
+    <b>{{ a.name or _(a.activity) }}{% if a.variant %} · {{ _(a.variant) }}{% endif %}</b>
+    <span class="wd-act-card-stats">
+      {%- set bits = [a.duration, a.distance, a.pace] | select | list -%}
+      {%- if a.elevation %}{% set _x = bits.append("↗ " ~ a.elevation ~ " m") %}{% endif -%}
+      {%- if a.climbs %}{% set _x = bits.append(_("Routes: {count}", count=a.climbs) ~ (" · " ~ a.grade if a.grade else "")) %}{% endif -%}
+      {%- if a.rpe %}{% set _x = bits.append("RPE " ~ a.rpe) %}{% endif -%}
+      {{ bits | join(" · ") }}
+    </span>
+    {% if a.notes %}<span class="wd-act-card-note">{{ a.notes }}</span>{% endif %}
+  </span>
+</button>
+{%- endmacro %}

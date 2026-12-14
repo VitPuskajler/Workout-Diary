@@ -245,6 +245,13 @@
 
   <!-- -------------------------------------------------------------------------- -->
 
+  {# An activity day (Create Workout's Gym / Activity switch): the sport is
+     picked here, and there is nothing of the sets below - no plan table, no
+     stopwatch. #}
+  {% if activity_day %}
+  {% include "partials/_activity.html" %}
+  {% else %}
+
   {# The exercise's name as the page's title - picking another exercise is
      the plan table below and the arrows. #}
   <div class="container mb-3 px-3 pt-1">
@@ -337,6 +344,7 @@
   {% set show_icons = current_user.show_session_icons %}
   {% set animate_icons = show_icons and current_user.animate_session_icons %}
   {% set show_names = current_user.show_session_names %}
+  {% from "partials/_activity_card.html" import act_card with context %}
   {% macro icon_picture(exercise) -%}
     {%- set still = exercise_icon(exercise) -%}
     {%- set moving = exercise_icon_moving(exercise) if still and animate_icons else none -%}
@@ -708,6 +716,14 @@
                 </td>
               </tr>
               {% endfor %}
+              {# Activities (a ride after lifting) are the plan's last rows:
+                 each logged one as its card, tapped to fix it. "+ Activity" stays a button
+                 under the table. The pop-up: partials/_activity.html, static/js/activity.js. #}
+              {% for a in today_activities %}
+              <tr class="wd-act-row">
+                <td colspan="{{ 3 if icon_col else 2 }}" class="wd-act-cell">{{ act_card(a) }}</td>
+              </tr>
+              {% endfor %}
             </tbody>
           </table>
 
@@ -770,6 +786,8 @@
             body.wd-reorder #exercisePreview .wd-sets-col { display: none; }
             body.wd-reorder #exercisePreview .wd-ex-col { width: auto !important; }
             body.wd-reorder #exercisePreview tbody tr { cursor: default; }
+            body.wd-reorder #exercisePreview tbody tr.wd-act-row { display: none; }
+            #exercisePreview td.wd-act-cell { padding: 6px 0; background: transparent; box-shadow: none; }
 
             .wd-drag-handle {
               display: inline-flex;
@@ -850,7 +868,7 @@
             // is already a real submit button, so this only forwards taps that land on
             // the other cells - and the page still works without it.
             document.addEventListener("click", function (e) {
-              var row = e.target.closest("#exercisePreview tbody tr");
+              var row = e.target.closest("#exercisePreview tbody tr:not(.wd-act-row)");
               if (!row) { return; }
 
               row.classList.add("wd-picked");   // paint the tap before we navigate
@@ -906,7 +924,11 @@
     {% endif %}
   </template>
   {% endif %}
+  {# A gym day: an activity besides the sets - a ride after lifting. #}
+  {% with act_modal=true, act_in_table=preview is not none %}{% include "partials/_activity.html" %}{% endwith %}
+  {% endif %}
   </div>{# #wd-live #}
+  {% if not activity_day %}
 
   {# Opened by the script below when #wdRepeatNothing is there. Outside
      #wd-live, like the level picker, so a swap never pulls it away. #}
@@ -1587,6 +1609,8 @@
     })();
   </script>
   <script src="{{ url_for('static', filename='js/liveForm.js') }}"></script>
+  {% endif %}
+  <script src="{{ url_for('static', filename='js/activity.js') }}"></script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
     integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
     crossorigin="anonymous"></script>

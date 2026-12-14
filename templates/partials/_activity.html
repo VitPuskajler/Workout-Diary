@@ -1,0 +1,241 @@
+{# Activities outside the gym on Training Session (static/js/activity.js).
+   On an activity day (Create Workout's Gym / Activity switch) this is the
+   page: what was done today, the sports to pick from and the form. On a gym
+   day the same picker and form sit in a pop-up behind "+ Activity", under
+   the plan.
+     act_modal     true on a gym day
+     act_in_table  the logged ones are rows of the plan; "+ Activity" stays below
+                   table (training_session.html), not shown here
+   The catalog: workout_management/activities.py. #}
+<style>
+  .wd-act-page { max-width: 560px; padding-bottom: 32px; }
+  .wd-act-title { font-size: 1.5rem; font-weight: 700; text-align: center; margin: 8px 0 14px; }
+  .wd-act-another { margin: 18px 0 8px; text-align: center; font-weight: 600; color: #6c757d; }
+  /* Tiles: three in a row on a phone. */
+  .wd-act-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  @media (min-width: 576px) { .wd-act-tiles { grid-template-columns: repeat(4, 1fr); } }
+  .wd-act-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px 10px;
+    border: 1px solid #dee2e6; border-radius: 14px; background: #fff; font-size: .78rem; font-weight: 600;
+    line-height: 1.15; color: #343a40; }
+  .wd-act-tile img { width: 44px; height: 44px; }
+  .wd-act-tile:active { border-color: #198754; background: #f3fbf6; }
+  @media (hover: hover) { .wd-act-tile:hover { border-color: #198754; background: #f3fbf6; } }
+  .wd-act-fields { border: 1px solid #dee2e6; border-radius: 16px; padding: 14px; background: #fff; }
+  .wd-act-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .wd-act-head-icon { width: 48px; height: 48px; }
+  .wd-act-head-label { flex: 1; font-size: 1.15rem; }
+  .wd-act-change { border: 0; background: none; color: #0d6efd; font-size: .9rem; padding: 4px; }
+  .wd-act-variants { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .wd-act-variants:empty { display: none; }
+  .wd-act-chip { border: 1px solid #ced4da; border-radius: 999px; padding: 4px 12px; font-size: .85rem; background: #fff; color: #495057; }
+  .wd-act-chip[aria-checked="true"] { background: #198754; border-color: #198754; color: #fff; }
+  .wd-act-row { margin-bottom: 10px; }
+  .wd-act-row .form-label { margin-bottom: 3px; font-size: .85rem; font-weight: 600; color: #495057; }
+  .wd-act-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .wd-act-time { display: flex; align-items: center; gap: 6px; }
+  .wd-act-time .form-control { width: 4.2em; text-align: center; }
+  .wd-act-time > span { color: #6c757d; font-size: .9rem; }
+  .wd-act-form .form-control::placeholder { color: #c4c9cf; }
+  .wd-act-sw { margin-left: auto; border: 0; border-radius: 10px; padding: 7px 12px; background: #198754; color: #fff;
+    font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wd-act-sw.running { background: #dc3545; }
+  .wd-act-sw svg { vertical-align: -2px; margin-right: 2px; }
+  .wd-act-sw .wd-act-sw-stop, .wd-act-sw.running .wd-act-sw-play { display: none; }
+  .wd-act-sw.running .wd-act-sw-stop { display: inline; }
+  /* The thermometer: grey until the ball is moved, then green to red. */
+  .wd-act-rpe-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .wd-act-rpe-value { font-size: .85rem; color: #adb5bd; }
+  .wd-act-rpe-value.is-set { color: var(--wd-color, #198754); font-weight: 700; font-size: 1rem; }
+  .wd-act-rpe { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; border-radius: 999px; outline: none;
+    background: linear-gradient(90deg, #ced4da 0 var(--wd-p, 44%), #e9ecef var(--wd-p, 44%) 100%); }
+  .wd-act-rpe.is-set { background: linear-gradient(90deg, var(--wd-color) 0 var(--wd-p), #e9ecef var(--wd-p) 100%); }
+  .wd-act-rpe::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%;
+    background: #fff; border: 3px solid var(--wd-color, #adb5bd); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+  .wd-act-rpe::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff;
+    border: 3px solid var(--wd-color, #adb5bd); }
+  .wd-act-rpe-scale { display: flex; justify-content: space-between; font-size: .72rem; color: #adb5bd; margin-top: 2px; }
+  .wd-act-more { margin-bottom: 10px; }
+  .wd-act-more summary { font-size: .85rem; font-weight: 600; color: #0d6efd; margin-bottom: 6px; }
+  .wd-act-msg { min-height: 1.1em; font-size: .85rem; color: #dc3545; margin-bottom: 6px; }
+  /* What was done today. */
+  .wd-act-done { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  .wd-act-card { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 14px;
+    background: #f3fbf6; border: 1px solid #badbcc; text-align: left; }
+  .wd-act-card-icon { width: 40px; height: 40px; flex: none; }
+  .wd-act-card-body { flex: 1; min-width: 0; }
+  .wd-act-card-body > * { display: block; }
+  .wd-act-card-stats { font-size: .85rem; color: #495057; font-variant-numeric: tabular-nums; }
+  .wd-act-card-note { font-size: .8rem; color: #6c757d; margin-top: 2px; white-space: pre-line; }
+  /* A logged card is tapped to fix it in the form above / in the pop-up. */
+  .wd-act-card { width: 100%; cursor: pointer; color: inherit; font: inherit; }
+  .wd-act-card:active { background: #e3f4ea; }
+  /* Editing: Save changes, Cancel, and Delete (two steps). */
+  .wd-act-editing-only { display: none; }
+  .wd-act-form.is-editing .wd-act-editing-only { display: flex; }
+  .wd-act-edit-row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+  .wd-act-cancel { border: 0; background: none; color: #6c757d; font-size: .9rem; padding: 4px; }
+  .wd-act-del-ask { border: 0; background: none; color: #dc3545; font-size: .9rem; padding: 4px; }
+  .wd-act-del-yes { display: none; border: 0; border-radius: 8px; background: #dc3545; color: #fff; font-size: .85rem; padding: 5px 10px; }
+  .wd-act-edit-row.asking .wd-act-del-ask { display: none; }
+  .wd-act-edit-row.asking .wd-act-del-yes { display: inline-block; }
+  .wd-act-gym { max-width: 560px; }
+</style>
+{% from "partials/_activity_card.html" import act_card with context %}
+{% set act_list %}
+  {% if today_activities %}
+  <div class="wd-act-done">
+    {% for a in today_activities %}
+    {{ act_card(a) }}
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endset %}
+
+{% set act_form %}
+{# Delete, from the form while fixing an entry (its button has form="wdActDelete"). #}
+<form action="{{ url_for('delete_activity') }}" method="POST" id="wdActDelete" hidden>
+  <input type="hidden" name="activity_id" value="">
+</form>
+<form action="{{ url_for('log_activity') }}" method="POST" class="wd-act-form" data-wd-act autocomplete="off">
+  <input type="hidden" name="day" value="{{ chosen_day }}">
+  <input type="hidden" name="activity" value="">
+  <input type="hidden" name="started_at" value="">
+  <input type="hidden" name="activity_id" value="">
+
+  {# 1. The sport: tiles, the ones used lately first. #}
+  <div class="wd-act-pick">
+    <div class="wd-act-tiles">
+      {% for a in activity_catalog_data %}
+      <button type="button" class="wd-act-tile" data-act="{{ a.key }}">
+        <img src="{{ url_for('static', filename='icons/activities/' ~ a.key ~ '.svg') }}" alt="">{{ a.label }}
+      </button>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# 2. What it was like. Fields the sport has no use for stay hidden. #}
+  <div class="wd-act-fields" hidden>
+    <div class="wd-act-head">
+      <img class="wd-act-head-icon" alt="">
+      <strong class="wd-act-head-label"></strong>
+      <button type="button" class="wd-act-change">{{ _("Change") }}</button>
+    </div>
+
+    <div class="wd-act-variants" role="radiogroup" aria-label="{{ _("Kind") }}"></div>
+
+    <div class="wd-act-row" data-field="name">
+      <label class="form-label">{{ _("What did you do?") }}</label>
+      <input type="text" name="name" class="form-control" maxlength="60" placeholder="{{ _("e.g. Paddleboarding") }}">
+    </div>
+
+    <div class="wd-act-row">
+      <label class="form-label">{{ _("Time") }}</label>
+      <div class="wd-act-time">
+        <input type="text" name="hours" class="form-control" inputmode="numeric" maxlength="2" placeholder="0" aria-label="{{ _("Hours") }}"><span>h</span>
+        <input type="text" name="minutes" class="form-control" inputmode="numeric" maxlength="3" aria-label="{{ _("Minutes") }}"><span>min</span>
+        <button type="button" class="wd-act-sw" data-start="{{ _("Start") }}" data-stop="{{ _("Stop") }}">
+          <svg class="wd-act-sw-play" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>
+          <svg class="wd-act-sw-stop" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="currentColor"/></svg>
+          <span class="wd-act-sw-text">{{ _("Start") }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="wd-act-two">
+      <div class="wd-act-row" data-field="distance">
+        <label class="form-label">{{ _("Distance") }} (<span class="wd-act-unit">km</span>)</label>
+        <input type="text" name="distance" class="form-control" inputmode="decimal" maxlength="8">
+      </div>
+      <div class="wd-act-row" data-field="elevation">
+        <label class="form-label">{{ _("Elevation gain") }} (m)</label>
+        <input type="text" name="elevation" class="form-control" inputmode="numeric" maxlength="5">
+      </div>
+      <div class="wd-act-row" data-field="climbs">
+        <label class="form-label">{{ _("Routes / boulders") }}</label>
+        <input type="text" name="climbs" class="form-control" inputmode="numeric" maxlength="3">
+      </div>
+      <div class="wd-act-row" data-field="climbs">
+        <label class="form-label">{{ _("Hardest grade") }}</label>
+        <input type="text" name="grade" class="form-control" maxlength="10" placeholder="6b+ / V4">
+      </div>
+    </div>
+
+    {# How hard: the Body Diary's sleep thermometer, grey until touched. #}
+    <div class="wd-act-row">
+      <div class="wd-act-rpe-head">
+        <label class="form-label mb-0" for="wdActRpe">{{ _("How hard was it?") }}</label>
+        <span class="wd-act-rpe-value" data-hint="{{ _("Drag the ball") }}">{{ _("Drag the ball") }}</span>
+      </div>
+      <input type="range" min="1" max="10" step="1" value="5" name="rpe" id="wdActRpe" class="wd-act-rpe">
+      <input type="hidden" name="rpe_set" value="">
+      <div class="wd-act-rpe-scale" aria-hidden="true"><span>{{ _("easy") }}</span><span>{{ _("all out") }}</span></div>
+    </div>
+
+    <details class="wd-act-more">
+      <summary>{{ _("Heart rate") }}</summary>
+      <div class="wd-act-two">
+        <div class="wd-act-row">
+          <label class="form-label">{{ _("Average") }} (bpm)</label>
+          <input type="text" name="avg_hr" class="form-control" inputmode="numeric" maxlength="3">
+        </div>
+        <div class="wd-act-row">
+          <label class="form-label">{{ _("Max") }} (bpm)</label>
+          <input type="text" name="max_hr" class="form-control" inputmode="numeric" maxlength="3">
+        </div>
+      </div>
+    </details>
+
+    <div class="wd-act-row">
+      <textarea name="notes" class="form-control" rows="2" maxlength="500" placeholder="{{ _("A note for the training log") }}"></textarea>
+    </div>
+    <div class="wd-act-msg" role="status"></div>
+    <button type="submit" class="btn btn-success w-100 wd-act-save" data-new="{{ _("Save activity") }}"
+      data-edit="{{ _("Save changes") }}">{{ _("Save activity") }}</button>
+    <div class="wd-act-edit-row wd-act-editing-only">
+      <button type="button" class="wd-act-cancel">{{ _("Cancel") }}</button>
+      <span>
+        <button type="button" class="wd-act-del-ask">{{ _("Delete") }}</button>
+        <button type="submit" class="wd-act-del-yes" form="wdActDelete">{{ _("Really delete?") }}</button>
+      </span>
+    </div>
+  </div>
+</form>
+{% endset %}
+
+{% if act_modal %}
+  {# Gym day: today's activities under the plan, and "+ Activity". #}
+  <div class="container mb-4 wd-act-gym">
+    {% if not act_in_table %}{{ act_list }}{% endif %}
+    <div class="text-center">
+      <button type="button" class="btn btn-outline-primary btn-sm wd-act-add" data-bs-toggle="modal" data-bs-target="#wdActModal">
+        + {{ _("Activity") }}
+      </button>
+    </div>
+  </div>
+  <div class="modal fade" id="wdActModal" tabindex="-1" aria-labelledby="wdActModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header py-2">
+          <h2 class="modal-title fs-5 wd-act-heading" id="wdActModalTitle" data-new="{{ _("Add an activity") }}"
+            data-edit="{{ _("Edit activity") }}">{{ _("Add an activity") }}</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _("Close") }}"></button>
+        </div>
+        <div class="modal-body">{{ act_form }}</div>
+      </div>
+    </div>
+  </div>
+{% else %}
+  {# Activity day: the page. #}
+  <div class="container wd-act-page">
+    <h1 class="wd-act-title">{{ _("What did you do today?") if not today_activities else _("Today") }}</h1>
+    {{ act_list }}
+    {% if today_activities %}<div class="wd-act-another wd-act-heading" data-new="{{ _("Add an activity") }}"
+      data-edit="{{ _("Edit activity") }}">{{ _("Add an activity") }}</div>{% endif %}
+    {{ act_form }}
+  </div>
+{% endif %}
+
+{# The drawings: tools/make_activity_icons.py. The one in the form moves
+   if the plan's icons do (Customization), never with "reduce motion" on. #}
+<script type="application/json" id="wdActCatalog" data-icons="{{ url_for('static', filename='icons/activities/') }}"
+  data-moving="{{ 1 if current_user.animate_session_icons else '' }}">{{ activity_catalog_data | tojson }}</script>

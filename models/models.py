@@ -133,6 +133,11 @@ class WorkoutPlan(UserMixin, db.Model):
     workout_name = Column(String(100), unique=False, nullable=True)
     created_at = Column(DateTime, default=func.now())  # current time / date
     mesocycle_id = Column(Integer, db.ForeignKey("mesocycles.mesocycle_id"))
+    # NULL: a gym day (exercises). "activity": a day spent on an activity
+    # outside the gym - which one is picked on the day, in Training Session
+    # (ActivityEntry, workout_management/activities.py). Set on Create
+    # Workout. See temp/add_activities.py.
+    kind = Column(String(10), nullable=True)
 
     def __init__(
         self,
@@ -373,6 +378,41 @@ class SleepLog(db.Model):
 # logs nothing a second time. Rows older than REQUEST_RECEIPT_DAYS are
 # cleared as new ones come in. New table: see temp/add_request_receipts_table.py.
 REQUEST_RECEIPT_DAYS = 2
+
+
+class ActivityEntry(db.Model):
+    """An activity outside the gym - a swim, a run, a climb - logged on a plan
+    day: an "activity" day (WorkoutPlan.kind) or, besides the sets, a gym day.
+    It hangs on that day's session like a set does, so the day counts as
+    done. What each activity records: workout_management/activities.py.
+    See temp/add_activities.py."""
+    __tablename__ = "activity_entries"
+    activity_entry_id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, db.ForeignKey("users.user_id"), nullable=False, index=True)
+    session_id = Column(Integer, db.ForeignKey("sessions.session_id"), nullable=False, index=True)
+    # The catalog's key ("run", "swim") and variant ("trail", "freestyle").
+    activity = Column(String(20), nullable=False)
+    variant = Column(String(20), nullable=True)
+    # "other": what the user calls it.
+    name = Column(String(60), nullable=True)
+    duration_s = Column(Integer, nullable=True)
+    # Always metres; shown in km or m as the catalog says.
+    distance_m = Column(Integer, nullable=True)
+    elevation_m = Column(Integer, nullable=True)
+    # Climbing: routes / boulders done and the hardest grade ("6b+", "V4").
+    climbs = Column(Integer, nullable=True)
+    grade = Column(String(10), nullable=True)
+    # How hard it felt, 1-10 - the same scale and name as a set's RPE.
+    rpe = Column(Float, nullable=True)
+    # Beats per minute, from a watch or a chest strap.
+    avg_hr = Column(Integer, nullable=True)
+    max_hr = Column(Integer, nullable=True)
+    notes = Column(String(500), nullable=True)
+    # Naive UTC, like ExerciseEntries.logged_at: when it was saved. The day
+    # it belongs to is its session's (Sessions.session_date) - statistics
+    # group by that. started_at: when its stopwatch was started, if it was.
+    logged_at = Column(DateTime, nullable=False, default=utcnow)
+    started_at = Column(DateTime, nullable=True)
 
 
 class RequestReceipt(db.Model):

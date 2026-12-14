@@ -17,6 +17,7 @@ from models.models import (
     ExerciseEntries,
     Mesocycles,
     SessionMesocycles,
+    ActivityEntry,
     DEFAULT_REP_RANGE,
     REP_RANGE_LIMIT,
 )
@@ -37,6 +38,7 @@ from flask import request
 from translations.i18n import current_language, translate as tr
 from datetime import datetime, date, timedelta, timezone
 from workout_management.units import kg_to_lbs, lbs_to_kg
+from workout_management.activities import ACTIVITY_DAY
 
 
 # ---- exercise names in the user's language ---------------------------------
@@ -3403,6 +3405,191 @@ class WorkoutManagement:
             return False
         db.session.get(Sessions, session_id).notes = \
             (note or "").replace("\r\n", "\n").strip()[:1000] or None
+        db.session.commit()
+        return True
+
+    # --- Activity days (activities outside the gym) --------------------------
+
+    def day_kinds(self, workouts_id):
+        """Per plan day (in the order of workouts_id): "activity" for a day
+        spent on an activity outside the gym, else "gym"."""
+        kinds = dict(db.session.query(WorkoutPlan.workout_id, WorkoutPlan.kind)
+                     .filter(WorkoutPlan.workout_id.in_(list(workouts_id or []))))
+        return ["activity" if kinds.get(w) == ACTIVITY_DAY else "gym" for w in (workouts_id or [])]
+
+    def set_day_kinds(self, submitted_data, weekly, workouts_id):
+        """Create Workout's Gym / Activity switch of each day (kind_<day>).
+        The exercises of a day turned into an activity day stay in the plan,
+        only hidden - switched back, the day is as it was."""
+        user_id = self.current_user_id_db()
+        changed = False
+        for day in range(min(weekly or 0, len(workouts_id or []))):
+            choice = submitted_data.get(f"kind_{day}")
+            if choice not in ("gym", "activity"):
+                continue
+            workout = db.session.get(WorkoutPlan, workouts_id[day])
+            if workout is None or workout.user_id != user_id:
+                continue
+            kind = ACTIVITY_DAY if choice == "activity" else None
+            if workout.kind != kind:
+                workout.kind = kind
+                changed = True
+        if changed:
+            db.session.commit()
+
+    def _today_session_id(self, workout_id):
+        """Today's session of a plan day, or None."""
+        today = datetime.combine(date.today(), datetime.min.time())
+        return (
+            db.session.query(Sessions.session_id)
+            .filter(Sessions.user_id == self.current_user_id_db(), Sessions.workout_id == workout_id,
+                    Sessions.session_date >= today, Sessions.session_date < today + timedelta(days=1))
+            .order_by(Sessions.session_id)
+            .limit(1)
+            .scalar()
+        )
+
+    def log_activity(self, day_key, workouts_id, form):
+        """An activity from Training Session's activity form onto today's
+        session of the plan day (made if there is none yet, as for a set).
+        Returns (ok, message), the message translated."""
+        from workout_management import activities as act
+        entry = act.activity(form.get("activity"))
+        if entry is None:
+            return False, tr("Pick an activity.")
+        variant = form.get("variant") or None
+        if variant and variant not in dict(entry["variants"]):
+            variant = None
+        name = (form.get("name") or "").strip()[:60] or None
+        if entry.get("name") and not name:
+            return False, tr("Write what you did.")
+
+        def whole(text):
+            value = act.parse_number(text)
+            return None if value is None else int(round(value))
+
+        hours, minutes = whole(form.get("hours")) or 0, whole(form.get("minutes")) or 0
+        duration = hours * 3600 + minutes * 60 or None
+        values = {
+            "duration_s": duration,
+            "distance_m": act.to_metres(form.get("distance"), entry.get("distance")) if entry.get("distance") else None,
+            "elevation_m": whole(form.get("elevation")) if entry.get("elevation") else None,
+            "climbs": whole(form.get("climbs")) if entry.get("climbs") else None,
+            "rpe": whole(form.get("rpe")) if form.get("rpe_set") == "1" else None,
+            "avg_hr": whole(form.get("avg_hr")),
+            "max_hr": whole(form.get("max_hr")),
+        }
+        if not duration:
+            return False, tr("Enter how long it took.")
+        limits = dict(act.ACTIVITY_LIMITS, avg_hr=act.ACTIVITY_LIMITS["heart_rate"],
+                      max_hr=act.ACTIVITY_LIMITS["heart_rate"])
+        for field, value in values.items():
+            low, high = limits[field]
+            if value is not None and not low <= value <= high:
+                return False, tr("Some value is out of range - check it, please.")
+        grade = (form.get("grade") or "").strip()[:10] or None if entry.get("climbs") else None
+        started = None
+        try:
+            started_ms = int(form.get("started_at") or 0)
+            if started_ms > 0:
+                started = datetime.fromtimestamp(started_ms / 1000, tz=timezone.utc).replace(tzinfo=None)
+        except (TypeError, ValueError, OverflowError, OSError):
+            started = None
+
+        fields = dict(activity=entry["key"], variant=variant, name=name if entry.get("name") else None,
+                      grade=grade, notes=(form.get("notes") or "").strip()[:500] or None, **values)
+
+        # A fix of one logged earlier (activity_id): the same row, its day kept.
+        edit_id = whole(form.get("activity_id"))
+        if edit_id:
+            row = (db.session.query(ActivityEntry)
+                   .filter(ActivityEntry.activity_entry_id == edit_id,
+                           ActivityEntry.user_id == self.current_user_id_db())
+                   .first())
+            if row is None:
+                return False, tr("The activity could not be saved.")
+            for key, value in fields.items():
+                setattr(row, key, value)
+            if started:
+                row.started_at = started
+            db.session.commit()
+            return True, tr("Activity updated.")
+
+        if day_key is None or day_key >= len(workouts_id or []):
+            return False, tr("Pick the day first.")
+        self.add_session_to_db(day_key, workouts_id)
+        session_id = self._today_session_id(workouts_id[day_key])
+        if session_id is None:
+            return False, tr("The activity could not be saved.")
+        db.session.add(ActivityEntry(
+            user_id=self.current_user_id_db(), session_id=session_id, started_at=started, **fields))
+        db.session.commit()
+        return True, tr("Activity saved.")
+
+    def today_activities(self, workout_id, comma=True):
+        """The activities logged today on a plan day, oldest first, ready to
+        show: [{"id", "icon" (the drawing's name), "activity", "variant", "name", "duration",
+        "distance", "pace", "elevation", "climbs", "grade", "rpe", "notes",
+        "edit"}] - labels English, for _(); "edit" = the values as the
+        activity form takes them, to fix the entry in it."""
+        from workout_management import activities as act
+        session_id = self._today_session_id(workout_id) if workout_id else None
+        if session_id is None:
+            return []
+        rows = (db.session.query(ActivityEntry)
+                .filter(ActivityEntry.session_id == session_id)
+                .order_by(ActivityEntry.logged_at, ActivityEntry.activity_entry_id))
+        out = []
+        for r in rows:
+            entry = act.activity(r.activity) or {"key": "other", "label": r.activity}
+            unit = entry.get("distance")
+            out.append({
+                "id": r.activity_entry_id, "icon": entry["key"], "activity": entry["label"],
+                "variant": act.variant_label(r.activity, r.variant), "name": r.name,
+                "duration": act.format_duration(r.duration_s),
+                "distance": act.format_distance(r.distance_m, unit, comma) if unit else "",
+                "pace": act.format_pace(r.activity, r.duration_s, r.distance_m, comma),
+                "elevation": r.elevation_m, "climbs": r.climbs, "grade": r.grade,
+                "rpe": int(r.rpe) if r.rpe else None, "notes": r.notes,
+                "edit": self._activity_form_values(r, unit, comma),
+            })
+        return out
+
+    @staticmethod
+    def _activity_form_values(r, unit, comma):
+        """An ActivityEntry as the activity form's fields (static/js/activity.js)."""
+        distance = ""
+        if r.distance_m and unit == "km":
+            distance = f"{r.distance_m / 1000:.2f}".rstrip("0").rstrip(".")
+            distance = distance.replace(".", ",") if comma else distance
+        elif r.distance_m:
+            distance = str(r.distance_m)
+        duration = r.duration_s or 0
+        return {
+            "id": r.activity_entry_id, "activity": r.activity, "variant": r.variant or "",
+            "name": r.name or "", "hours": duration // 3600 or "", "minutes": duration % 3600 // 60,
+            "distance": distance, "elevation": r.elevation_m or "", "climbs": r.climbs or "",
+            "grade": r.grade or "", "rpe": int(r.rpe) if r.rpe else "",
+            "avg_hr": r.avg_hr or "", "max_hr": r.max_hr or "", "notes": r.notes or "",
+        }
+
+    def recent_activity_keys(self, limit=50):
+        """The activities this user logged, the most recent first - the
+        tiles they use come first."""
+        seen = []
+        for (key,) in (db.session.query(ActivityEntry.activity)
+                       .filter(ActivityEntry.user_id == self.current_user_id_db())
+                       .order_by(desc(ActivityEntry.logged_at)).limit(limit)):
+            if key not in seen:
+                seen.append(key)
+        return seen
+
+    def delete_activity(self, entry_id):
+        """One of the user's own activities. False when it is not theirs."""
+        row = db.session.get(ActivityEntry, entry_id)
+        if row is None or row.user_id != self.current_user_id_db():
+            return False
+        db.session.delete(row)
         db.session.commit()
         return True
 
