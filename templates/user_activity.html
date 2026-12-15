@@ -92,9 +92,10 @@
         .wd-prog .wd-prog-cols.wd-rev-head span { text-align: center; }
         .wd-rev-cell { border-radius: 12px; padding: 6px 2px 5px; text-align: center; background: var(--p-chip);
             font-variant-numeric: tabular-nums; line-height: 1.15; }
-        .wd-rev-cell strong { display: block; font-size: 1rem; font-weight: 700; white-space: nowrap; }
-        .wd-rev-cell strong small { font-size: .72rem; font-weight: 600; opacity: .75; }
-        .wd-rev-cell span { display: block; font-size: .88rem; font-weight: 600; }
+        .wd-rev-nums { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: baseline;
+            column-gap: 3px; row-gap: 0; }
+        .wd-rev-nums strong { text-align: right; font-size: 1rem; font-weight: 700; }
+        .wd-rev-nums small { text-align: left; font-size: .72rem; font-weight: 600; opacity: .75; }
         .wd-rev-cell em { display: block; margin-top: 2px; font-style: normal; font-size: .68rem; color: var(--p-soft); white-space: nowrap; }
         .wd-rev-cell.up { background: color-mix(in srgb, var(--p-up) 16%, transparent); color: var(--p-up); }
         .wd-rev-cell.same { background: color-mix(in srgb, var(--p-same) 18%, transparent); }
@@ -224,14 +225,13 @@
             {% for _i in range(3 - row.columns | length) %}<div></div>{% endfor %}
             {% for c in row.columns %}
             <div class="wd-rev-cell {{ c.verdict or '' }}">
-              {% set reps %}{{ num(c.reps) }}{% if row.timed and c.reps is not none %} s{% endif %}{% endset %}
-              {% if c.weight %}
-              <strong>{{ num(c.weight) }}{% if c.unit in ("kg", "lbs") %}<small> {{ "lb" if c.unit == "lbs" else "kg" }}</small>{% endif %}</strong>
-              <span>× {{ reps }}</span>
-              {% else %}{# bodyweight: the reps (or seconds) are the number #}
-              <strong>{{ reps }}</strong>
-              <span>&nbsp;</span>
-              {% endif %}
+              {# Numbers in one column, their units in the next: 40 kg over 10 ×. #}
+              <div class="wd-rev-nums">
+                {% if c.weight %}
+                <strong>{{ num(c.weight) }}</strong><small>{{ "lb" if c.unit == "lbs" else ("kg" if c.unit == "kg" else "") }}</small>
+                {% endif %}
+                <strong>{{ num(c.reps) }}</strong><small>{{ "s" if row.timed else "×" }}</small>
+              </div>
               <em>{% if c.rpe %}@{{ num(c.rpe) }} · {% endif %}{{ c.date.strftime("%d.%m.") }}</em>
             </div>
             {% endfor %}
