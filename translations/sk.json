@@ -764,8 +764,9 @@
   "Really delete?": "Naozaj vymazať?",
   "Edit activity": "Upraviť aktivitu",
   "Activity updated.": "Aktivita upravená.",
-  "Each set against the same set the last time this plan day had the exercise (the date by it): kilos first, then reps, then RPE (lower is better).": "Každá séria oproti tej istej sérii z posledného tréningu tohto dňa plánu s daným cvikom (dátum pri cviku): najprv kilá, potom opakovania, potom RPE (nižšie je lepšie).",
-  "vs {date}": "oproti {date}",
   "Nothing to compare with: the first workout of this plan day, or one outside the plan.": "Nie je s čím porovnať: prvý tréning tohto dňa plánu alebo tréning mimo plánu.",
-  "Nothing to compare with": "Nie je s čím porovnať"
+  "Week 1": "1. týždeň",
+  "Previous": "Predošlý",
+  "Latest": "Posledný",
+  "The strongest set of each workout of this plan day with the exercise, each against the one before it: kilos first, then reps, then RPE (lower is better).": "Najsilnejšia séria z každého tréningu tohto dňa plánu s daným cvikom, vždy oproti tej pred ňou: najprv kilá, potom opakovania, potom RPE (nižšie je lepšie)."
 }

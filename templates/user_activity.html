@@ -83,18 +83,22 @@
         }
         .wd-rev-modal.open { display: block; }
         .wd-prog .wd-rev-ex { grid-template-columns: 46px minmax(0, 1fr); border-bottom: 0; padding-bottom: 4px; }
-        .wd-rev-sets { margin: 0 0 6px 54px; padding-bottom: 8px; border-bottom: 1px solid var(--p-line); }
-        .wd-rev-set { display: grid; grid-template-columns: 26px 1fr 1fr 44px; gap: 6px; align-items: center;
-            padding: 2px 0; font-variant-numeric: tabular-nums; text-align: center; font-size: .9rem; }
-        .wd-rev-set > span:first-child { color: var(--p-soft); font-size: .78rem; }
-        .wd-rev-set .rpe { color: var(--p-soft); font-size: .82rem; }
-        .wd-rev-val { border-radius: 9px; padding: 4px 2px; font-weight: 600; background: var(--p-chip); }
-        .wd-rev-val.up { background: color-mix(in srgb, var(--p-up) 16%, transparent); }
-        .wd-rev-val.same { background: color-mix(in srgb, var(--p-same) 18%, transparent); }
-        .wd-rev-val.down { background: color-mix(in srgb, var(--p-down) 16%, transparent); }
-        .wd-rev-head { grid-template-columns: 26px 1fr 1fr 44px; margin-left: 54px; }
+        /* Three slots - the first workout of the plan day, the previous one,
+           the latest - the latest always on the right; fewer workouts leave
+           the left ones empty. */
+        .wd-rev-cols, .wd-rev-head { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-left: 54px; }
+        .wd-rev-cols { padding-bottom: 10px; border-bottom: 1px solid var(--p-line); }
+        .wd-prog .wd-prog-cols.wd-rev-head { display: grid; padding-left: 16px; padding-right: 16px; margin-left: 54px; }
         .wd-prog .wd-prog-cols.wd-rev-head span { text-align: center; }
-        .wd-rev-note { grid-column: 2 / 5; text-align: left; font-size: .75rem; color: var(--p-soft); font-weight: 400; }
+        .wd-rev-cell { border-radius: 12px; padding: 6px 2px 5px; text-align: center; background: var(--p-chip);
+            font-variant-numeric: tabular-nums; line-height: 1.15; }
+        .wd-rev-cell strong { display: block; font-size: 1rem; font-weight: 700; white-space: nowrap; }
+        .wd-rev-cell strong small { font-size: .72rem; font-weight: 600; opacity: .75; }
+        .wd-rev-cell span { display: block; font-size: .88rem; font-weight: 600; }
+        .wd-rev-cell em { display: block; margin-top: 2px; font-style: normal; font-size: .68rem; color: var(--p-soft); white-space: nowrap; }
+        .wd-rev-cell.up { background: color-mix(in srgb, var(--p-up) 16%, transparent); color: var(--p-up); }
+        .wd-rev-cell.same { background: color-mix(in srgb, var(--p-same) 18%, transparent); }
+        .wd-rev-cell.down { background: color-mix(in srgb, var(--p-down) 16%, transparent); color: var(--p-down); }
     </style>
   {% include "partials/_js_translations.html" %}
 </head>
@@ -195,8 +199,6 @@
     {% set marks = {"up": "▲", "same": "●", "down": "▼"} %}
     {% for user in users if user.review %}
     {% set r = user.review %}
-    {% set verdicts = [] %}
-    {% for row in r.rows %}{% for set in row.sets %}{% if set.verdict %}{% set _x = verdicts.append(set.verdict) %}{% endif %}{% endfor %}{% endfor %}
     <div class="wd-rev-modal" id="wdReview{{ user.id }}" role="dialog" aria-modal="true" aria-labelledby="wdReviewTitle{{ user.id }}">
       <section class="wd-prog">
         <header>
@@ -204,39 +206,40 @@
           <h2 id="wdReviewTitle{{ user.id }}">{{ user.name }}</h2>
           <div class="wd-prog-chips">
             {% for kind, label in [("up", _("better")), ("same", _("same")), ("down", _("weaker"))] %}
-            {% set n = verdicts | select("equalto", kind) | list | length %}
+            {% set n = r.verdicts | select("equalto", kind) | list | length %}
             {% if n %}<span class="{{ kind }}">{{ marks[kind] }} {{ n }} {{ label }}</span>{% endif %}
             {% endfor %}
           </div>
         </header>
         <div class="wd-prog-cols wd-rev-head">
-          <span>{{ _("Set") }}</span><span>Kg</span><span>{{ _("Reps") }}</span><span>RPE</span>
+          <span>{{ _("Week 1") }}</span><span>{{ _("Previous") }}</span><span>{{ _("Latest") }}</span>
         </div>
         <div class="wd-prog-list">
           {% for row in r.rows %}
           <div class="wd-prog-row wd-rev-ex" style="animation-delay: {{ loop.index0 * 0.07 }}s">
             <div class="wd-prog-ico">{% set icon = exercise_icon(row.exercise) %}{% if icon %}<img src="{{ icon }}" alt="">{% endif %}</div>
-            <div class="wd-prog-name">
-              <b>{{ row.label }}</b>
-              <small>{% if row.compared %}{{ _("vs {date}", date=row.compared.strftime("%d.%m.")) }}{% else %}{{ _("Nothing to compare with") }}{% endif %}</small>
-            </div>
+            <div class="wd-prog-name"><b>{{ row.label }}</b></div>
           </div>
-          <div class="wd-rev-sets">
-            {% for set in row.sets %}
-            {% set tone = set.verdict or "" %}
-            <div class="wd-rev-set">
-              <span>{{ set.number }}</span>
-              <span class="wd-rev-val {{ tone }}">{{ num(set.weight) }}{% if set.unit == "lbs" %} lb{% endif %}</span>
-              <span class="wd-rev-val {{ tone }}">{{ num(set.reps) }}{% if row.timed and set.reps is not none %} s{% endif %}</span>
-              <span class="rpe">{{ num(set.rpe or none) }}</span>
-              {% if set.notes %}<span class="wd-rev-note">{{ set.notes }}</span>{% endif %}
+          <div class="wd-rev-cols">
+            {% for _i in range(3 - row.columns | length) %}<div></div>{% endfor %}
+            {% for c in row.columns %}
+            <div class="wd-rev-cell {{ c.verdict or '' }}">
+              {% set reps %}{{ num(c.reps) }}{% if row.timed and c.reps is not none %} s{% endif %}{% endset %}
+              {% if c.weight %}
+              <strong>{{ num(c.weight) }}{% if c.unit in ("kg", "lbs") %}<small> {{ "lb" if c.unit == "lbs" else "kg" }}</small>{% endif %}</strong>
+              <span>× {{ reps }}</span>
+              {% else %}{# bodyweight: the reps (or seconds) are the number #}
+              <strong>{{ reps }}</strong>
+              <span>&nbsp;</span>
+              {% endif %}
+              <em>{% if c.rpe %}@{{ num(c.rpe) }} · {% endif %}{{ c.date.strftime("%d.%m.") }}</em>
             </div>
             {% endfor %}
           </div>
           {% endfor %}
         </div>
         <div class="wd-prog-foot">
-          <p>{% if r.compared %}{{ _("Each set against the same set the last time this plan day had the exercise (the date by it): kilos first, then reps, then RPE (lower is better).") }}{% else %}{{ _("Nothing to compare with: the first workout of this plan day, or one outside the plan.") }}{% endif %}</p>
+          <p>{% if r.compared %}{{ _("The strongest set of each workout of this plan day with the exercise, each against the one before it: kilos first, then reps, then RPE (lower is better).") }}{% else %}{{ _("Nothing to compare with: the first workout of this plan day, or one outside the plan.") }}{% endif %}</p>
           <button type="button" data-wd-review-close>{{ _("Close") }}</button>
         </div>
       </section>
