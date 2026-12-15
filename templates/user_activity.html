@@ -94,7 +94,7 @@
             font-variant-numeric: tabular-nums; line-height: 1.15; }
         .wd-rev-nums { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: baseline;
             column-gap: 3px; row-gap: 0; }
-        .wd-rev-nums strong { text-align: right; font-size: 1rem; font-weight: 700; }
+        .wd-rev-nums strong { text-align: left; font-size: 1rem; font-weight: 700; }
         .wd-rev-nums small { text-align: left; font-size: .72rem; font-weight: 600; opacity: .75; }
         .wd-rev-cell em { display: block; margin-top: 2px; font-style: normal; font-size: .68rem; color: var(--p-soft); white-space: nowrap; }
         .wd-rev-cell.up { background: color-mix(in srgb, var(--p-up) 16%, transparent); color: var(--p-up); }
@@ -225,7 +225,7 @@
             {% for _i in range(3 - row.columns | length) %}<div></div>{% endfor %}
             {% for c in row.columns %}
             <div class="wd-rev-cell {{ c.verdict or '' }}">
-              {# Numbers in one column, their units in the next: 40 kg over 10 ×. #}
+              {# Numbers in one column (left-aligned, as read), their units in the next: 40 kg over 10 ×. #}
               <div class="wd-rev-nums">
                 {% if c.weight %}
                 <strong>{{ num(c.weight) }}</strong><small>{{ "lb" if c.unit == "lbs" else ("kg" if c.unit == "kg" else "") }}</small>
