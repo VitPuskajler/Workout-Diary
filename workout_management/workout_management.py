@@ -3713,6 +3713,108 @@ class WorkoutManagement:
         }
 
     @staticmethod
+    def _set_verdict(now, before):
+        """One set against the same set of the earlier session: "up", "same"
+        or "down"; None with nothing to compare. Kilos first, on the same
+        weight the reps, on both the same the RPE (lower = easier = better).
+        now/before: (kg, reps, rpe or None, unit) - a machine's own scale ("other")
+        and real kilos are not compared."""
+        if not now or not before or (now[3] == "other") != (before[3] == "other"):
+            return None
+        if abs(now[0] - before[0]) >= 0.05:
+            return "up" if now[0] > before[0] else "down"
+        if now[1] != before[1]:
+            return "up" if now[1] > before[1] else "down"
+        if now[2] is not None and before[2] is not None and abs(now[2] - before[2]) >= 0.05:
+            return "up" if now[2] < before[2] else "down"
+        return "same"
+
+    def last_session_review(self, user_id):
+        """A user's latest workout for the admin's User activity page: every
+        set, each against the same set of the latest earlier session of the
+        same plan day with that exercise in it (see _set_verdict). None when the user has no set yet.
+        Freestyle and plan-less sessions come without verdicts."""
+        when = func.coalesce(ExerciseEntries.logged_at, Sessions.session_date)
+        latest = (
+            db.session.query(Sessions)
+            .join(ExerciseEntries, ExerciseEntries.session_id == Sessions.session_id)
+            .filter(Sessions.user_id == user_id)
+            .order_by(desc(when), desc(ExerciseEntries.entry_id))
+            .first()
+        )
+        if latest is None:
+            return None
+        workout = db.session.get(WorkoutPlan, latest.workout_id) if latest.workout_id else None
+        planned = workout is not None and workout.workout_name != "c"
+
+        # Each exercise against the latest earlier session of the same plan
+        # day that has it - an earlier session may have been cut short.
+        earlier = []
+        if planned:
+            earlier = (
+                db.session.query(Sessions)
+                .filter(Sessions.user_id == user_id, Sessions.workout_id == workout.workout_id,
+                        Sessions.session_id != latest.session_id,
+                        Sessions.session_date <= latest.session_date)
+                .order_by(desc(Sessions.session_date), desc(Sessions.session_id))
+                .all()
+            )
+
+        def sets_of(session):
+            out = {}
+            for e in (db.session.query(ExerciseEntries)
+                      .filter(ExerciseEntries.session_id == session.session_id)
+                      .order_by(ExerciseEntries.set_number, ExerciseEntries.entry_id)):
+                out.setdefault(e.exercise_id, []).append(e)
+            return out
+
+        now_sets = sets_of(latest)
+        then_sets, then_date = {}, {}
+        for session in earlier:
+            if all(x in then_sets for x in now_sets):
+                break
+            for exercise_id, entries in sets_of(session).items():
+                if exercise_id in now_sets and exercise_id not in then_sets:
+                    then_sets[exercise_id] = entries
+                    then_date[exercise_id] = session.session_date
+
+        def key(e):
+            kg = round(lbs_to_kg(e.weight) if e.weight and e.unit == "lbs" else (e.weight or 0), 1)
+            return (kg, e.reps or 0, e.rpe or None, e.unit)  # RPE 0 = not given
+
+        # The plan's order first, then anything done off-plan, as logged.
+        order = [x.exercise_id for x in self._workout_exercises_ordered(workout.workout_id)] if workout else []
+        order = [x for x in order if x in now_sets]
+        order += sorted((x for x in now_sets if x not in order), key=lambda x: now_sets[x][0].entry_id)
+        exercises = {x.exercise_id: x for x in
+                     db.session.query(Exercise).filter(Exercise.exercise_id.in_(order))}
+
+        rows = []
+        for exercise_id in order:
+            before = then_sets.get(exercise_id, [])
+            sets = []
+            for i, e in enumerate(now_sets[exercise_id]):
+                sets.append({
+                    "number": i + 1,
+                    "weight": e.weight, "unit": e.unit, "reps": e.reps, "rpe": e.rpe,
+                    "notes": e.notes,
+                    "verdict": self._set_verdict(key(e), key(before[i]) if i < len(before) else None),
+                })
+            ex = exercises.get(exercise_id)
+            rows.append({
+                "exercise": ex.exercise_name if ex else "",
+                "timed": bool(ex and ex.is_timed),
+                "sets": sets,
+                "compared": then_date.get(exercise_id),
+            })
+        return {
+            "date": latest.session_date,
+            "day": workout.workout_name if planned else None,
+            "compared": any(row["compared"] for row in rows),
+            "rows": rows,
+        }
+
+    @staticmethod
     def _md_cell(value):
         """Make a value safe to sit inside a markdown table cell."""
         if value is None:

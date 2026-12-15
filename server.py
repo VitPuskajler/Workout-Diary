@@ -1463,6 +1463,7 @@ def user_activity_rows():
         workout = _as_datetime(row["last_workout"])
         latest = max([t for t in (seen, workout) if t is not None], default=None)
         users.append({
+            "id": row["user_id"],
             "name": row["username"],
             "is_admin": row["role"] == "admin",
             "seen": time_ago(seen),
@@ -1484,7 +1485,17 @@ def user_activity_rows():
 @login_required
 @admin_required
 def user_activity():
-    return render_template("user_activity.html", users=user_activity_rows())
+    """Each user's card; tapped, a pop-up with their latest workout, set by
+    set against the same plan day before (last_session_review). All read
+    here, so a card opens at once."""
+    users = user_activity_rows()
+    for user in users:
+        review = db_operations.last_session_review(user["id"])
+        if review:
+            for row in review["rows"]:
+                row["label"] = exercise_label(row["exercise"])
+        user["review"] = review
+    return render_template("user_activity.html", users=users)
 
 
 def catalog_muscle_groups():

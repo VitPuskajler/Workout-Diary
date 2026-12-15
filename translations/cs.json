@@ -763,5 +763,10 @@
   "1.5 min": "1,5 min",
   "Really delete?": "Opravdu smazat?",
   "Edit activity": "Upravit aktivitu",
-  "Activity updated.": "Aktivita upravena."
+  "Activity updated.": "Aktivita upravena.",
+  "the same": "stejně",
+  "worse": "hůř",
+  "Each set against the same set the last time this plan day had the exercise (the date by it): kilos first, then reps, then RPE (lower is better).": "Každá série proti stejné sérii z posledního tréninku tohoto dne plánu s daným cvikem (datum u cviku): nejdřív kila, pak opakování, pak RPE (nižší je lepší).",
+  "vs {date}": "proti {date}",
+  "Nothing to compare with: the first workout of this plan day, or one outside the plan.": "Není s čím porovnat: první trénink tohoto dne plánu nebo trénink mimo plán."
 }
