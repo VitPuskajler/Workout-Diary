@@ -1326,10 +1326,17 @@ class WorkoutManagement:
         # actually type a new set into them. Without this check, every
         # Confirm press (including ones only meant to edit/delete) logged
         # another phantom 0/0/0 set.
+        # The RPE a new set starts with (rpe_default, 7.5) is no set by itself.
+        rpe_typed = submitted_data.get("rpe")
+        try:
+            if abs(float(str(rpe_typed).replace(",", ".")) - float(submitted_data.get("rpe_default"))) < 0.05:
+                rpe_typed = None
+        except (TypeError, ValueError):
+            pass
         new_set_fields = (
             submitted_data.get("kg"),
             submitted_data.get("reps"),
-            submitted_data.get("rpe"),
+            rpe_typed,
             submitted_data.get("notes"),
             submitted_data.get("band"),
         )

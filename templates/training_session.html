@@ -489,13 +489,17 @@
                         class="form-control text-center text-warning{{ ' wd-band-input' if start_unit == 'band' }}" placeholder="{{ (placeholders.band_kg or 0) if start_unit == 'band' else placeholders.weight }}"
                         {% if recommendation and start_unit != 'band' %}value="{{ '%g' % recommendation.weight }}" data-wd-rec{% endif %} />
                       <input type="hidden" name="unit" id="weightUnitField" value="{{ start_unit }}" />
+                      {# RPE 7.5 waits in a new set when nothing better is known
+                         (recommend_next_set). Alone it logs nothing: add_set_to_db
+                         and confirmed() below drop a set with only this RPE. #}
+                      <input type="hidden" name="rpe_default" value="7.5" />
                       {# The recommended set, already in Kg / Reps (recommend_next_set) - kept
                          here so Confirm can tell it from a set really typed (add_set_to_db). #}
                       {% if recommendation %}
                       <input type="hidden" name="rec_kg" value="{{ '%g' % recommendation.weight }}" />
                       <input type="hidden" name="rec_reps" value="{{ recommendation.reps }}" />
                       <input type="hidden" name="rec_unit" value="{{ recommendation.unit }}" />
-                      {% if recommendation.rpe %}<input type="hidden" name="rec_rpe" value="{{ '%g' % recommendation.rpe }}" />{% endif %}
+                      <input type="hidden" name="rec_rpe" value="{{ '%g' % (recommendation.rpe or 7.5) }}" />
                       {% endif %}
                     </div>
                   </td>
@@ -508,7 +512,7 @@
                   <td>
                     <div class="center-container">
                       <input type="text" inputmode="decimal" autocomplete="off" data-wd-number="decimal" data-min="0" data-max="10" data-step="0.5" name="rpe" class="form-control text-center text-warning"
-                        placeholder="{{ placeholders.rpe }}"{% if recommendation and recommendation.rpe %} value="{{ '%g' % recommendation.rpe }}"{% endif %} />
+                        placeholder="{{ placeholders.rpe }}" value="{{ '%g' % ((recommendation.rpe if recommendation else none) or 7.5) }}" />
                     </div>
                   </td>
                   <td>
@@ -526,6 +530,7 @@
                       <input type="text" inputmode="decimal" autocomplete="off" data-wd-number="decimal" data-min="0" data-max="501" name="kg" id="weightInput"
                         class="form-control text-center bg-success-subtle text-warning{{ ' wd-band-input' if start_unit == 'band' }}" placeholder="0" />
                       <input type="hidden" name="unit" id="weightUnitField" value="{{ start_unit }}" />
+                      <input type="hidden" name="rpe_default" value="7.5" />
                     </div>
                   </td>
 
@@ -539,7 +544,7 @@
                   <td>
                     <div class="col-10 center-container">
                       <input type="text" inputmode="decimal" autocomplete="off" data-wd-number="decimal" data-min="0" data-max="10" data-step="0.5" name="rpe" class="form-control text-center bg-success-subtle text-warning"
-                        placeholder="0" />
+                        placeholder="0" value="7.5" />
                     </div>
                   </td>
                   <td>
@@ -1333,7 +1338,8 @@
       // logs none: {weight, band, reps, rpe, notes} as the server shows them.
       function confirmed(f) {
         var kg = val(f, "kg"), reps = val(f, "reps"), rpe = val(f, "rpe"), notes = val(f, "notes");
-        if (!kg && !reps && !rpe && !notes) return null;
+        var onlyDefaultRpe = !rpe || (num(rpe) !== null && num(rpe) === num(val(f, "rpe_default")));
+        if (!kg && !reps && onlyDefaultRpe && !notes) return null;
         if (editsOnly(f, kg, reps, rpe, notes)) return null;
         var unit = val(f, "unit"), cells = { reps: String(Math.trunc(num(reps) || 0)), rpe: asFloat(rpe), notes: notes };
         if (unit === "band") {

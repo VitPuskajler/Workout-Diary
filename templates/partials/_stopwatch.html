@@ -211,60 +211,7 @@
   /* SSet off in Customization: no SSet button. */
   .wd-sw[data-mode="simple"] .wd-sw-ss { display: none !important; }
 
-  /* After the Finish note, on Training Session: today's progress, one row
-     per exercise - its moving drawing, today's best set, and how it compares
-     with the same plan day last week and in week 1 of the mesocycle. Nearly
-     the whole screen. Light like the pages, dark when the phone is in dark
-     mode; the drawings sit on a light tile either way. */
-  .wd-prog {
-    --p-bg: #fff; --p-fg: #212529; --p-soft: #6c757d; --p-line: #e9ecef; --p-chip: #f1f3f5; --p-tile: #f1f3f5;
-    --p-up: #198754; --p-same: #6c757d; --p-down: #dc3545; --p-none: #adb5bd;
-    --p-tag: #9a6b00; --p-tag-line: #f0d48a;
-    position: fixed; inset: 3vh 3vw; display: flex; flex-direction: column; max-width: 640px; margin: 0 auto;
-    background: var(--p-bg); color: var(--p-fg); border-radius: 20px; box-shadow: 0 10px 40px rgba(0, 0, 0, .35);
-    overflow: hidden; touch-action: pan-y;
-  }
-  @media (prefers-color-scheme: dark) {
-    .wd-prog {
-      --p-bg: #16181d; --p-fg: #e9ecef; --p-soft: #8b929c; --p-line: #262a33; --p-chip: #22262e; --p-tile: #f1f3f5;
-      --p-up: #3ddc84; --p-same: #adb5bd; --p-down: #ff8a8a; --p-none: #6c757d;
-      --p-tag: #ffc107; --p-tag-line: #5a4a12;
-    }
-  }
-  .wd-prog header { padding: 18px 18px 10px; text-align: center; }
-  .wd-prog-meta { font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--p-soft); }
-  .wd-prog h2 { margin: 4px 0 10px; font-size: 1.45rem; font-weight: 700; }
-  .wd-prog-chips { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
-  .wd-prog-chips span { font-size: .78rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--p-chip); }
-  .wd-prog-cols, .wd-prog-row { display: grid; grid-template-columns: 46px minmax(0, 1fr) 80px 84px; gap: 8px; align-items: center; }
-  .wd-prog-cols { padding: 10px 16px 6px; font-size: .68rem; line-height: 1.15; text-transform: uppercase; letter-spacing: .03em; color: var(--p-soft); border-bottom: 1px solid var(--p-line); }
-  .wd-prog-cols span:nth-child(n+3) { text-align: center; }
-  .wd-prog-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px; }
-  .wd-prog-row { padding: 8px 0; border-bottom: 1px solid var(--p-line); animation: wd-prog-in .45s both; }
-  @keyframes wd-prog-in { from { opacity: 0; transform: translateY(8px); } }
-  @media (prefers-reduced-motion: reduce) { .wd-prog-row { animation: none; } }
-  .wd-prog-ico { width: 46px; height: 46px; border-radius: 14px; background: var(--p-tile); display: grid; place-items: center; }
-  .wd-prog-ico img { width: 40px; height: 40px; }
-  .wd-prog-name b { display: block; font-size: .88rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
-  .wd-prog-name small { display: block; margin-top: 3px; font-size: .78rem; color: var(--p-soft); font-variant-numeric: tabular-nums; }
-  .wd-prog-d { text-align: center; font-variant-numeric: tabular-nums; }
-  .wd-prog-d strong { display: block; white-space: nowrap; font-size: .92rem; font-weight: 700; }
-  .wd-prog-d em { display: block; font-style: normal; font-size: .7rem; opacity: .75; }
-  .wd-prog-d svg { display: block; margin: 0 auto 2px; }
-  .wd-prog .up { color: var(--p-up); } .wd-prog .same { color: var(--p-same); } .wd-prog .down { color: var(--p-down); }
-  .wd-prog-d.none { color: var(--p-none); }
-  .wd-prog-d.none strong { font-weight: 500; }
-  .wd-prog-row.skip { opacity: .5; }
-  .wd-prog-row.skip .wd-prog-ico { filter: grayscale(1); }
-  .wd-prog-tag { grid-column: 3 / 5; text-align: center; font-size: .75rem; font-weight: 600; color: var(--p-tag);
-    border: 1px dashed var(--p-tag-line); border-radius: 10px; padding: 6px 4px; }
-  .wd-prog-note { margin: 10px 0 4px; padding: 8px 10px; border-left: 3px solid #ffc107; font-size: .82rem; color: var(--p-soft); white-space: pre-line; }
-  .wd-prog-foot { padding: 8px 16px 16px; }
-  .wd-prog-foot p { margin: 0 0 10px; font-size: .7rem; text-align: center; color: var(--p-soft); }
-  .wd-prog-foot button, .wd-prog-foot a { width: 100%; border: 0; border-radius: 14px; padding: 13px; font-size: 1rem; font-weight: 700; color: #fff; background: #198754; text-align: center; text-decoration: none; }
-  /* Done (stay) and Progress (the whole picture, /progress) side by side. */
-  .wd-prog-actions { display: flex; gap: 10px; }
-  .wd-prog-foot a.wd-prog-more { color: #198754; background: transparent; box-shadow: inset 0 0 0 2px #198754; }</style>
+  {% include "partials/_progress_card_css.html" %}</style>
 
 <div class="wd-sw" id="wd-sw" data-phase="off" data-mode="{{ 'advanced' if current_user.stopwatch_advanced else 'simple' }}" role="timer" aria-label="{{ _("Workout stopwatch") }}">
   <button type="button" class="wd-sw-stop" id="wd-sw-stop" aria-label="{{ _("Finish workout") }}">
