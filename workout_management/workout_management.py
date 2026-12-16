@@ -3852,7 +3852,7 @@ class WorkoutManagement:
         unit = row.get("unit") or "kg"
         return f"{weight} {unit}" if unit in ("kg", "lbs") else str(weight)
 
-    def progress_as_markdown(self, progress, chosen_day, chosen_mesocycle, session_summary=None):
+    def progress_as_markdown(self, progress, chosen_day, chosen_mesocycle, session_summary=None, level=1):
         """Render the progress page's tables as markdown, ready to paste anywhere.
 
         Pure formatter: it takes the exact dict that `exercise_progress_data`
@@ -3872,16 +3872,20 @@ class WorkoutManagement:
         if not real_exercises:
             return ""
 
-        title_bits = [b for b in (chosen_mesocycle, chosen_day) if b]
+        # level 2: one day inside mesocycle_as_markdown - the day is the
+        # heading (the mesocycle is already the document's title), all one deeper.
+        h1, h2 = "#" * level, "#" * (level + 1)
+        title_bits = [b for b in (chosen_mesocycle, chosen_day) if b] if level == 1 else [chosen_day]
+        title_bits = [b for b in title_bits if b]
         lines = []
         if title_bits:
-            lines.append(f"# {' - '.join(str(b) for b in title_bits)}")
+            lines.append(f"{h1} {' - '.join(str(b) for b in title_bits)}")
             lines.append("")
 
         # One line per workout, newest first - a list rather than a table so
         # it stays a quick read ahead of the exercise tables.
         if session_summary:
-            lines.append("## Workout Durations")
+            lines.append(f"{h2} Workout Durations")
             for item in session_summary:
                 sets = item["sets"]
                 lines.append(
@@ -3897,7 +3901,7 @@ class WorkoutManagement:
         divider = "|---|---|---|---|---|"
 
         for exercise_name, rows in real_exercises.items():
-            lines.append(f"## {self._md_cell(exercise_name)}")
+            lines.append(f"{h2} {self._md_cell(exercise_name)}")
             lines.append("")
 
             if not rows:
@@ -3921,6 +3925,25 @@ class WorkoutManagement:
             lines.append("")
 
         return "\n".join(lines).strip()
+
+    def mesocycle_as_markdown(self, chosen_mesocycle, workout_day_info, custom_dates):
+        """Copy all on /progress: every training day of the mesocycle, then
+        every custom workout, one progress_as_markdown block each under the
+        mesocycle's title. "" when none of them has anything to copy."""
+        blocks = []
+        for day in workout_day_info:
+            progress = self.exercise_progress_data(workout_day_info, day, chosen_mesocycle)
+            blocks.append(self.progress_as_markdown(
+                progress, day, chosen_mesocycle, self.progress_session_summary(progress), level=2))
+        for item in custom_dates or []:
+            progress = self.custom_session_progress(item["session_id"])
+            blocks.append(self.progress_as_markdown(
+                progress, f"Custom Workout - {item['label']}", chosen_mesocycle,
+                self.progress_session_summary(progress), level=2))
+        blocks = [b for b in blocks if b]
+        if not blocks:
+            return ""
+        return "\n\n".join([f"# {chosen_mesocycle}"] + blocks)
 
     # AJAX for exercises preview when creating workout
     def fetch_exercise_suggestions(self, search_term, offset=0, limit=None, labelled=False):

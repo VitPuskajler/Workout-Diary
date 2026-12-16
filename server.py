@@ -177,6 +177,7 @@ tables_informations = db_operations.tables_informations
 workout_day_information = db_operations.workout_day_information
 exercise_progress_data = db_operations.exercise_progress_data
 progress_as_markdown = db_operations.progress_as_markdown
+mesocycle_as_markdown = db_operations.mesocycle_as_markdown
 update_progress_entry = db_operations.update_progress_entry
 fix_entry_unit = db_operations.fix_entry_unit
 delete_progress_entry = db_operations.delete_progress_entry
@@ -2293,6 +2294,9 @@ def progress():
                                          session_summary)
     else:
         copy_text = progress_as_markdown(exercise_progress, chosen_day, chosen_mesocycle, session_summary)
+    # Copy all: every workout of the mesocycle, not just the one on screen.
+    copy_all_text = (mesocycle_as_markdown(chosen_mesocycle, workout_day_info, custom_dates)
+                     if chosen_mesocycle else "")
 
     return render_template(
     "progress.html",
@@ -2308,6 +2312,7 @@ def progress():
     workouts_info=workout_day_info,
     progress=exercise_progress,
     copy_text=copy_text,
+    copy_all_text=copy_all_text,
     session_summary=session_summary,
 )
 

@@ -174,47 +174,60 @@
   {% if progress %}
     <div class="container mb-5">
 
-      {% if copy_text %}
-      <!-- One-tap copy of every table below, as markdown, for pasting into an AI chat. -->
-      <div class="row">
-        <div class="col-12 d-flex justify-content-end sticky-top py-2" style="top: 60px; z-index: 5;">
-          <button type="button" id="copyProgressBtn" class="btn btn-success btn-sm shadow"
-            style="min-height: 44px; min-width: 130px;">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor"
+      {% if copy_text or copy_all_text %}
+      <!-- One-tap copy, as markdown, for pasting into an AI chat: Copy all = every
+           workout of the mesocycle, Copy workout = just the tables below. -->
+      {% set copy_icon %}<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor"
               viewBox="0 0 16 16" class="me-1" aria-hidden="true">
               <path d="M4 1.5H3a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3.5a2 2 0 0 0-2-2h-1v1h1a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h1v-1z"/>
               <path d="M9.5 1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5h3zm-3-1A1.5 1.5 0 0 0 5 1.5v1A1.5 1.5 0 0 0 6.5 4h3A1.5 1.5 0 0 0 11 2.5v-1A1.5 1.5 0 0 0 9.5 0h-3z"/>
-            </svg>
-            <span id="copyProgressLabel">{{ _("Copy all") }}</span>
+            </svg>{% endset %}
+      <div class="row">
+        <div class="col-12 d-flex justify-content-between gap-2 sticky-top py-2" style="top: 60px; z-index: 5;">
+          {% if copy_all_text %}
+          <button type="button" class="btn btn-outline-success bg-white btn-sm shadow wd-copy-btn"
+            data-source="progressCopyAllSource" data-label="{{ _("Copy all") }}"
+            data-idle="btn-outline-success" style="min-height: 44px; min-width: 130px;">
+            {{ copy_icon }}<span class="wd-copy-label">{{ _("Copy all") }}</span>
           </button>
+          {% else %}<span></span>{% endif %}
+          {% if copy_text %}
+          <button type="button" id="copyProgressBtn" class="btn btn-success btn-sm shadow wd-copy-btn"
+            data-source="progressCopySource" data-label="{{ _("Copy workout") }}"
+            data-idle="btn-success" style="min-height: 44px; min-width: 130px;">
+            {{ copy_icon }}<span class="wd-copy-label">{{ _("Copy workout") }}</span>
+          </button>
+          {% endif %}
         </div>
       </div>
 
-      <!-- Source of truth for the clipboard. Kept out of view but still in the DOM
+      <!-- Sources of truth for the clipboard. Kept out of view but still in the DOM
            so the execCommand copy has a real element to select. position:fixed, so
-           focusing it can never scroll the page; 16px, so iOS does not zoom in. -->
-      <textarea id="progressCopySource" readonly aria-hidden="true" tabindex="-1"
-        style="position:fixed; left:0; top:0; width:2em; height:2em; opacity:0; pointer-events:none; font-size:16px;">{{ copy_text }}</textarea>
+           focusing one can never scroll the page; 16px, so iOS does not zoom in. -->
+      {% for source_id, text in (("progressCopySource", copy_text), ("progressCopyAllSource", copy_all_text)) if text %}
+      <textarea id="{{ source_id }}" readonly aria-hidden="true" tabindex="-1"
+        style="position:fixed; left:0; top:0; width:2em; height:2em; opacity:0; pointer-events:none; font-size:16px;">{{ text }}</textarea>
+      {% endfor %}
 
       <!-- Right here, not at the bottom of the page: the page's last scripts sit behind
-           the Bootstrap CDN download, and on a slow phone connection the button was
+           the Bootstrap CDN download, and on a slow phone connection the buttons were
            tappable for seconds before this handler existed - tap, nothing happens. -->
       <script>
-        (function () {
-          var btn = document.getElementById("copyProgressBtn");
-          var source = document.getElementById("progressCopySource");
-          var label = document.getElementById("copyProgressLabel");
+        document.querySelectorAll(".wd-copy-btn").forEach(function (btn) {
+          var source = document.getElementById(btn.dataset.source);
+          var label = btn.querySelector(".wd-copy-label");
+          var idle = btn.dataset.idle;
           var resetTimer = null;
 
           function flash(text, cssClass) {
             label.textContent = text;
-            btn.classList.remove("btn-success", "btn-danger", "btn-secondary");
+            btn.classList.remove(idle, "btn-danger", "btn-secondary");
             btn.classList.add(cssClass);
             clearTimeout(resetTimer);
             resetTimer = setTimeout(function () {
-              label.textContent = {{ _("Copy all")|tojson }};
+              label.textContent = btn.dataset.label;
               btn.classList.remove("btn-danger", "btn-secondary");
-              btn.classList.add("btn-success");
+              btn.classList.add(idle);
             }, 1800);
           }
 
@@ -265,7 +278,7 @@
               showManual
             );
           });
-        })();
+        });
       </script>
       {% endif %}
 
