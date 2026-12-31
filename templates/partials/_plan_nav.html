@@ -31,9 +31,7 @@
                     "prev": _("Previous: {name}", name=exercise_label(name)),
                     "prevAria": _("Previous exercise: {name}", name=exercise_label(name)),
                     "next": _("Next: {name}", name=exercise_label(name)),
-                    "nextAria": _("Next exercise: {name}", name=exercise_label(name)),
-                    "swap": _("Switch to: {name}", name=exercise_label(name)),
-                    "swapAria": _("Switch to exercise: {name}", name=exercise_label(name))}}) -%}
+                    "nextAria": _("Next exercise: {name}", name=exercise_label(name))}}) -%}
             {% endfor %}
             <div class="d-flex justify-content-between align-items-start" id="wdNav" data-current="{{ nav_current or '' }}" style="margin-top: -2em;">
               {% if prev_exercise %}
@@ -65,21 +63,18 @@
     // exercise above the current one and the one below. Each button's value
     // is the exercise it leads to; the server checks it is in the day.
     (function () {
-      // The cycle mark on the swap button: two arrows going round, the
-      // partner's icon sits in the middle of them (see .wd-nav-swap).
-      var CYCLE = '<svg viewBox="0 0 52 40" fill="currentColor" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M15 4 H41 V13 M37 36 H11 V27" fill="none" stroke-width="2.6"/><path d="M36.5 12.5 H45.5 L41 19.5 Z M6.5 27.5 H15.5 L11 20.5 Z" stroke-width="1"/></svg>';
       function navButton(kind, name, info) {
         var button = document.createElement("button");
         button.type = "submit";
-        button.name = kind === "prev" ? "previous_day" : "next_day";   // "swap" leads on like "next"
+        button.name = kind === "prev" ? "previous_day" : "next_day";
         button.value = name;
-        button.className = "wd-nav-btn btn p-0 border rounded-3 shadow-sm" + (kind === "swap" ? " wd-nav-swap" : "");
+        button.className = "wd-nav-btn btn p-0 border rounded-3 shadow-sm";
         button.title = info[kind];
         button.setAttribute("aria-label", info[kind + "Aria"]);
         var chevron = document.createElement("span");
-        chevron.className = kind === "swap" ? "wd-nav-cycle" : "wd-nav-chevron";
+        chevron.className = "wd-nav-chevron";
         chevron.setAttribute("aria-hidden", "true");
-        chevron.innerHTML = kind === "prev" ? "&lsaquo;" : kind === "swap" ? CYCLE : "&rsaquo;";
+        chevron.innerHTML = kind === "prev" ? "&lsaquo;" : "&rsaquo;";
         var picture = document.createElement("picture");
         if (info.moving) {
           var source = document.createElement("source");
@@ -90,7 +85,7 @@
         var img = document.createElement("img");
         img.src = info.icon; img.alt = "";
         picture.appendChild(img);
-        if (kind !== "next") { button.appendChild(chevron); button.appendChild(picture); }   // prev, or swap (the mark behind the icon)
+        if (kind === "prev") { button.appendChild(chevron); button.appendChild(picture); }
         else { button.appendChild(picture); button.appendChild(chevron); }
         return button;
       }
@@ -122,7 +117,7 @@
         // (data-wd-left, Training Session only; Intuitive Training has no
         // prescription, so there the circle stays until another exercise is
         // tapped in the table). Done, or out of the group: the plan's order.
-        var current = null, swap = null;
+        var current = null;
         Array.prototype.forEach.call(body.rows, function (row) {
           var b = row.querySelector("button[name=chosen_exercise]");
           if (b && b.value === nav.dataset.current) current = row;
@@ -140,24 +135,12 @@
             var here = members.indexOf(current);
             prev = nameOf(members[(here - 1 + members.length) % members.length]);
             next = nameOf(members[(here + 1) % members.length]);
-            // A superset (2 exercises): one cycle button in the middle that
-            // switches to the partner - two arrows would lead to the same
-            // place. A combo set (3 or more) keeps its two arrows.
-            if (members.length === 2) swap = next;
+            // A superset (2 exercises): only the right arrow stays - two
+            // arrows would lead to the same place. A combo set (3 or more)
+            // keeps both.
+            if (members.length === 2) prev = null;
           }
         }
-        // Bootstrap's utility classes are !important - swap the class, not a style.
-        nav.classList.toggle("justify-content-between", !swap);
-        nav.classList.toggle("justify-content-center", !!swap);
-        if (swap) {
-          var only = nav.querySelector("button[name=next_day]");
-          if (nav.dataset.mode === "swap" && only && only.value === swap && !nav.querySelector("button[name=previous_day]")) return;
-          nav.innerHTML = "";
-          nav.dataset.mode = "swap";
-          nav.appendChild(navButton("swap", swap, data[swap]));
-          return;
-        }
-        delete nav.dataset.mode;
         // Already as it should be (the same exercises): leave the buttons be.
         var oldPrev = nav.querySelector("button[name=previous_day]");
         var oldNext = nav.querySelector("button[name=next_day]");
