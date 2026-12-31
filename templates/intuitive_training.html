@@ -642,6 +642,15 @@
               wireExerciseSuggestions(newExerciseInput, document.getElementById('exercise_suggestions'), {
                 url: "{{ url_for('exercise_suggestions') }}",
                 loadingText: {{ _("Loading…")|tojson }},
+                // A tap on a suggestion saves the exercise at once (onto today's
+                // list, and the page opens on it) - no Confirm needed first;
+                // a wrong one is deleted afterwards. Same as the catalog window.
+                onPick: function (name) {
+                  var form = document.getElementById("wdPickForm");
+                  if (!form) return;
+                  document.getElementById("wdPickName").value = name;   // the English name
+                  form.submit();
+                },
                 icons: {
                   base: "{{ url_for('static', filename='icons/exercises/') }}",
                   slugs: {{ exercise_icon_slugs|tojson }},
