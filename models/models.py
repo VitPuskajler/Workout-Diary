@@ -371,6 +371,23 @@ class SleepLog(db.Model):
     hours = Column(Float, nullable=True)
 
 
+class ExerciseHint(db.Model):
+    """A note to self for an exercise's next sets - "pull the shoulder
+    blades down first" - shown on Training Session by the exercise's name:
+    a small "i" after it, the name tinted blue (kind "tip") or red ("warn").
+    It stays until ticked off (done_at). One open hint per user and
+    exercise. See temp/add_exercise_hints.py."""
+    __tablename__ = "exercise_hints"
+    exercise_hint_id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, db.ForeignKey("users.user_id"), nullable=False, index=True)
+    # Exercise.exercise_name - the English name, as chosen_exercise carries it.
+    exercise = Column(String(100), nullable=False)
+    text = Column(String(200), nullable=False)
+    kind = Column(String(8), nullable=False, default="tip")
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    done_at = Column(DateTime, nullable=True)
+
+
 # 13. Requests already done - Training Session sends a set in the background
 # (static/js/liveForm.js) and, when the signal drops, sends it again by
 # itself. Each send carries an id made in the browser; the first one is

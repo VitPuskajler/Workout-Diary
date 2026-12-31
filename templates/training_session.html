@@ -255,7 +255,12 @@
   {# The exercise's name as the page's title - picking another exercise is
      the plan table below and the arrows. #}
   <div class="container mb-3 px-3 pt-1">
-    <h1 class="wd-ex-title" id="wdExTitle">{{ exercise_label(chosen_exercise) if chosen_exercise else _("Select an exercise") }}</h1>
+    <h1 class="wd-ex-title{% if hint %} wd-hint-{{ hint.kind }}{% endif %}" id="wdExTitle" data-exercise="{{ chosen_exercise or '' }}">{{ exercise_label(chosen_exercise) if chosen_exercise else _("Select an exercise") }}</h1>
+    {# The tip for the next workout, under the name: written in the Note column
+       (its header switches to Tip) - see partials/_exercise_hint.html. #}
+    <p class="wd-hint-text{% if hint %} wd-hint-{{ hint.kind }}{% endif %}" id="wdHintText"{% if not hint %} hidden{% endif %}>
+      <span>{{ hint.text if hint }}</span><button type="button" class="wd-hint-done"
+        aria-label="{{ _("Done - take it off") }}">&#10003;</button></p>
   </div>
 
   {# Under the name: History, and at the right edge - for a level of a
@@ -439,7 +444,15 @@
                   </th>
                   <th>{{ _('Sec') if is_timed(chosen_exercise) else _('Reps') }}</th>
                   <th>RPE</th>
-                  <th>{{ _("Note") }}</th>
+                  <th>
+                    {# Note <-> Hint: starts on Note on every draw; see partials/_exercise_hint.html. #}
+                    {% if chosen_exercise %}<button type="button" id="wdNoteToggle" data-mode="note"
+                      data-note-label="{{ _("Note") }}" data-hint-label="{{ _("Hint") }}"
+                      data-hint-placeholder="{{ _("e.g. pull the shoulder blades down first") }}"
+                      class="btn btn-sm btn-link p-0 fw-bold text-decoration-none text-reset"
+                      title="{{ _("Switch between a note and a hint for the next workout") }}">{{ _("Note") }}<span class="wd-swap" aria-hidden="true">&#8644;</span></button>
+                    {% else %}{{ _("Note") }}{% endif %}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1522,6 +1535,7 @@
   <!-- Kg / Reps / RPE on the phone's number pad, comma or dot -->
   <script src="{{ url_for('static', filename='js/numberFields.js') }}"></script>
   <!-- waiting overlay -->
+  {% include "partials/_exercise_hint.html" %}
   <script src="{{ url_for('static', filename='js/loader.js') }}"></script>
   <!-- Confirm / Repeat / arrows without a reload - after the stopwatch, see the file -->
   {% include "partials/_set_swipe_delete.html" %}

@@ -18,6 +18,7 @@ from models.models import (
     Mesocycles,
     SessionMesocycles,
     ActivityEntry,
+    ExerciseHint,
     DEFAULT_REP_RANGE,
     REP_RANGE_LIMIT,
 )
@@ -3415,6 +3416,55 @@ class WorkoutManagement:
         db.session.commit()
         return True
 
+    # --- Hints: a note to self by the exercise's name -----------------------
+
+    HINT_KINDS = ("tip", "warn")
+
+    def _open_hint(self, exercise):
+        return (
+            db.session.query(ExerciseHint)
+            .filter(ExerciseHint.user_id == self.current_user_id_db(),
+                    ExerciseHint.exercise == exercise,
+                    ExerciseHint.done_at.is_(None))
+            .order_by(desc(ExerciseHint.created_at))
+            .first()
+        )
+
+    def exercise_hint(self, exercise):
+        """The exercise's open hint for Training Session: {"text", "kind"},
+        or None."""
+        if not exercise:
+            return None
+        hint = self._open_hint(exercise)
+        return {"text": hint.text, "kind": hint.kind} if hint else None
+
+    def save_exercise_hint(self, exercise, text, kind):
+        """Write the exercise's open hint - a new one or over the open one.
+        Empty text takes it away. False for an exercise that does not exist."""
+        if not exercise or not db.session.query(Exercise.exercise_id).filter(
+                Exercise.exercise_name == exercise).first():
+            return False
+        text = " ".join((text or "").split())[:200]
+        kind = kind if kind in self.HINT_KINDS else "tip"
+        hint = self._open_hint(exercise)
+        if not text:
+            if hint:
+                db.session.delete(hint)
+        elif hint:
+            hint.text, hint.kind = text, kind
+        else:
+            db.session.add(ExerciseHint(user_id=self.current_user_id_db(), exercise=exercise,
+                                        text=text, kind=kind))
+        db.session.commit()
+        return True
+
+    def done_exercise_hint(self, exercise):
+        """Tick the exercise's open hint off - kept, with when."""
+        hint = self._open_hint(exercise)
+        if hint:
+            hint.done_at = utcnow()
+            db.session.commit()
+
     # --- Activity days (activities outside the gym) --------------------------
 
     def day_kinds(self, workouts_id):
@@ -4443,6 +4493,34 @@ class WorkoutManagement:
 
         return overview
 
+    # A user with fewer logged sets than this has no habits worth sorting by.
+    POPULARITY_MIN_SETS = 60
+    # Whose habits stand in until then.
+    POPULARITY_SEED_USERS = ("Vito", "Piki")
+
+    def exercise_popularity(self):
+        """{exercise name: times logged}, the order of the "Choose exercise"
+        list on Intuitive Training - most used first. The user's own sets once
+        they have POPULARITY_MIN_SETS of them; before that the combined sets
+        of POPULARITY_SEED_USERS, so a new user starts on sensible favourites."""
+        def counts(user_ids):
+            rows = (
+                db.session.query(Exercise.exercise_name, func.count(ExerciseEntries.entry_id))
+                .join(ExerciseEntries, ExerciseEntries.exercise_id == Exercise.exercise_id)
+                .join(Sessions, Sessions.session_id == ExerciseEntries.session_id)
+                .filter(Sessions.user_id.in_(user_ids))
+                .group_by(Exercise.exercise_name)
+                .all()
+            )
+            return {name: n for name, n in rows}
+
+        own = counts([self.current_user_id_db()])
+        if sum(own.values()) >= self.POPULARITY_MIN_SETS:
+            return own
+        seed_ids = [u for (u,) in db.session.query(Users.user_id)
+                    .filter(Users.username.in_(self.POPULARITY_SEED_USERS)).all()]
+        return counts(seed_ids) if seed_ids else own
+
     def _custom_plan_rows(self):
         """[(workout_exercise_id, exercise name)] of today's freestyle plan, in
         the plan's order - the id is what the drag-to-reorder mode sends back."""
@@ -4493,34 +4571,6 @@ class WorkoutManagement:
     # offer hover/tap tooltips, which is the whole point of the rebuild, so
     # this now just hands the raw points to the browser and lets Chart.js
     # (statistics.html) do the drawing and label-collision logic.
-    # A user with fewer logged sets than this has no habits worth sorting by.
-    POPULARITY_MIN_SETS = 60
-    # Whose habits stand in until then.
-    POPULARITY_SEED_USERS = ("Vito", "Piki")
-
-    def exercise_popularity(self):
-        """{exercise name: times logged}, the order of the "Choose exercise"
-        list on Intuitive Training - most used first. The user's own sets once
-        they have POPULARITY_MIN_SETS of them; before that the combined sets
-        of POPULARITY_SEED_USERS, so a new user starts on sensible favourites."""
-        def counts(user_ids):
-            rows = (
-                db.session.query(Exercise.exercise_name, func.count(ExerciseEntries.entry_id))
-                .join(ExerciseEntries, ExerciseEntries.exercise_id == Exercise.exercise_id)
-                .join(Sessions, Sessions.session_id == ExerciseEntries.session_id)
-                .filter(Sessions.user_id.in_(user_ids))
-                .group_by(Exercise.exercise_name)
-                .all()
-            )
-            return {name: n for name, n in rows}
-
-        own = counts([self.current_user_id_db()])
-        if sum(own.values()) >= self.POPULARITY_MIN_SETS:
-            return own
-        seed_ids = [u for (u,) in db.session.query(Users.user_id)
-                    .filter(Users.username.in_(self.POPULARITY_SEED_USERS)).all()]
-        return counts(seed_ids) if seed_ids else own
-
     def exercise_progress_chart_data(self, exercises_data, period_label=None, is_bodyweight=False):
         # Read the id off the data, not off a leaked loop variable.
         exercise_name = self.find_exercise_name_db(exercises_data[0][0])[0]

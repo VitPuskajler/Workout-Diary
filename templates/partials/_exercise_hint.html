@@ -1,0 +1,160 @@
+{# A tip for the exercise's next workout (ExerciseHint), written in the same
+   field as the set's note: the "Note" column header is a switch (Note <-> Hint,
+   with a small swap icon). It always starts on Note - the header is inside
+   #wd-live, so every swap of the page (another exercise, a logged set) puts
+   it back. Going to Hint asks once; going back to Note does not.
+   In Hint mode the new set's note field loses its name, so it is not sent with
+   the set; what is in it is saved as the exercise's tip when the field is
+   left (or Enter). The tip then stands under the exercise's name, in blue,
+   with a tick to take it off. Tapping its text edits it.
+   Everything is found on each tap, not held: #wd-live is swapped. #}
+<style>
+  .wd-ex-title.wd-hint-tip { color: #1f3f6e; text-shadow: 0 0 10px rgba(13, 110, 253, .22); }
+  .wd-ex-title.wd-hint-warn { color: #6e1f26; text-shadow: 0 0 10px rgba(220, 53, 69, .22); }
+  .wd-hint-text { text-align: center; margin: -.1rem 1.5rem .4rem; font-size: .95rem; color: #6c757d; }
+  .wd-hint-text span { cursor: pointer; }
+  .wd-hint-done { border: 0; background: none; font-weight: 700; padding: 0 .4rem; }
+  .wd-hint-text.wd-hint-tip .wd-hint-done { color: #1f3f6e; }
+  .wd-hint-text.wd-hint-warn .wd-hint-done { color: #6e1f26; }
+  /* The header's switch: the small arrows say it can be turned over. */
+  #wdNoteToggle .wd-swap { font-size: .8em; opacity: .55; margin-left: .15em; }
+  #wdNoteToggle[data-mode="hint"] { color: #0d6efd !important; }
+  #wdNoteToggle[data-mode="hint"] .wd-swap { opacity: .9; }
+
+  .wd-hint-sheet { position: fixed; inset: 0; z-index: 1080; background: rgba(0, 0, 0, .35);
+    display: flex; align-items: center; justify-content: center; padding: 1rem; }
+  .wd-hint-sheet[hidden] { display: none; }
+  .wd-hint-sheet .wd-hint-box { background: #fff; width: 100%; max-width: 420px; border-radius: 16px;
+    padding: 1.1rem 1.2rem 1.2rem; }
+</style>
+
+<div class="wd-hint-sheet" id="wdHintConfirm" hidden>
+  <div class="wd-hint-box" role="dialog" aria-modal="true" aria-labelledby="wdHintConfirmTitle">
+    <div class="fw-semibold mb-1" id="wdHintConfirmTitle">{{ _("Switch to hints?") }}</div>
+    <p class="text-secondary mb-3">{{ _("What you write here is saved as a hint for this exercise's next workout, not as a note to the set.") }}</p>
+    <div class="d-flex gap-2">
+      <button type="button" class="btn btn-outline-secondary flex-fill" id="wdHintConfirmNo">{{ _("Cancel") }}</button>
+      <button type="button" class="btn btn-success flex-fill" id="wdHintConfirmYes">{{ _("Switch") }}</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var URL = {{ url_for("save_exercise_hint")|tojson }};
+    var confirmBox = document.getElementById("wdHintConfirm");
+
+    function parts() {
+      return { title: document.getElementById("wdExTitle"), text: document.getElementById("wdHintText"),
+               toggle: document.getElementById("wdNoteToggle") };
+    }
+    // The new set's note field (the logged sets' fields are named update_notes_N).
+    function field() { return document.querySelector('textarea[name="notes"], textarea[data-wd-was-notes]'); }
+    function inHintMode() { var t = parts().toggle; return !!t && t.dataset.mode === "hint"; }
+
+    function send(body) {
+      return fetch(URL, { method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json(); });
+    }
+
+    // The page as the server would draw it for this tip (or none).
+    function show(hint) {
+      var p = parts();
+      if (!p.title || !p.text) return;
+      p.title.classList.remove("wd-hint-tip", "wd-hint-warn");
+      p.text.classList.remove("wd-hint-tip", "wd-hint-warn");
+      if (hint) {
+        p.title.classList.add("wd-hint-" + hint.kind);
+        p.text.classList.add("wd-hint-" + hint.kind);
+        p.text.querySelector("span").textContent = hint.text;
+      }
+      p.text.hidden = !hint;
+    }
+    function currentText() {
+      var p = parts();
+      return p.text && !p.text.hidden ? p.text.querySelector("span").textContent : "";
+    }
+
+    function setLabel(toggle, label) {
+      toggle.firstChild.textContent = label;
+    }
+
+    function enterHint() {
+      var p = parts(), f = field();
+      if (!p.toggle || !f) return;
+      f.dataset.wdWasNotes = f.value;
+      f.dataset.wdWasPlaceholder = f.getAttribute("placeholder") || "";
+      f.removeAttribute("name");
+      f.value = currentText();
+      f.dataset.wdSaved = f.value;
+      f.setAttribute("placeholder", p.toggle.dataset.hintPlaceholder);
+      p.toggle.dataset.mode = "hint";
+      setLabel(p.toggle, p.toggle.dataset.hintLabel);
+      f.focus();
+    }
+
+    function save() {
+      var f = field(), p = parts();
+      if (!f || !p.title || !inHintMode()) return Promise.resolve();
+      var text = f.value.replace(/\s+/g, " ").trim();
+      if (text === (f.dataset.wdSaved || "")) return Promise.resolve();
+      f.dataset.wdSaved = text;
+      return send({ exercise: p.title.dataset.exercise, text: text, kind: "tip" })
+        .then(function (res) { if (res.ok) show(res.hint); });
+    }
+
+    function leaveHint() {
+      var f = field(), p = parts();
+      if (!p.toggle || !f) return;
+      save();
+      f.setAttribute("name", "notes");
+      f.value = f.dataset.wdWasNotes || "";
+      f.setAttribute("placeholder", f.dataset.wdWasPlaceholder || "");
+      delete f.dataset.wdWasNotes;
+      p.toggle.dataset.mode = "note";
+      setLabel(p.toggle, p.toggle.dataset.noteLabel);
+    }
+
+    function askSwitch() { confirmBox.hidden = false; }
+    function closeAsk() { confirmBox.hidden = true; }
+
+    document.addEventListener("click", function (e) {
+      var p = parts();
+      if (e.target.closest("#wdNoteToggle")) {
+        if (inHintMode()) leaveHint();
+        else if (field()) askSwitch();
+      } else if (e.target.closest(".wd-hint-done")) {
+        var exercise = p.title.dataset.exercise;
+        show(null);
+        if (inHintMode()) { var f = field(); f.value = ""; f.dataset.wdSaved = ""; }
+        send({ exercise: exercise, done: true });
+      } else if (e.target.closest("#wdHintText span")) {
+        if (!inHintMode()) enterHint();
+        else field().focus();
+      }
+    });
+    document.getElementById("wdHintConfirmNo").addEventListener("click", closeAsk);
+    document.getElementById("wdHintConfirmYes").addEventListener("click", function () {
+      closeAsk();
+      enterHint();
+    });
+    confirmBox.addEventListener("click", function (e) { if (e.target === confirmBox) closeAsk(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !confirmBox.hidden) closeAsk(); });
+
+    // The page binds Enter to Confirm on document (training_session.html):
+    // in the tip field Enter saves the tip and leaves the field - it must not
+    // log a set. Caught on the way down, before it gets there.
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && inHintMode() && e.target === field()) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.target.blur();
+      }
+    }, true);
+    // Leaving the field saves the tip.
+    document.addEventListener("focusout", function (e) {
+      if (inHintMode() && e.target === field()) save();
+    });
+  })();
+</script>

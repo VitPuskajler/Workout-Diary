@@ -929,6 +929,7 @@ def _training_session_page(method):
         last_exercise =last_exercise,
         repeat_history=repeat_history,
         recommendation=recommendation,
+        hint=db_operations.exercise_hint(chosen_exercise),
         default_unit=default_unit,
         # the day's index, for the reorder mode's order_<day> field
         order_day=workout_key,
@@ -2340,6 +2341,25 @@ def save_session_note():
     if not db_operations.save_session_note(note):
         return jsonify({"ok": False, "error": _("No set logged today to put the note on.")}), 400
     return jsonify({"ok": True})
+
+
+@app.route("/exercise/hint", methods=["POST"])
+@login_required
+def save_exercise_hint():
+    """Training Session's "i" by the exercise's name: write its hint
+    ({exercise, text, kind}; empty text takes it away), or with done: true
+    tick it off."""
+    payload = request.get_json(silent=True) or {}
+    exercise = payload.get("exercise")
+    if not isinstance(exercise, str):
+        return jsonify({"ok": False}), 400
+    if payload.get("done"):
+        db_operations.done_exercise_hint(exercise)
+        return jsonify({"ok": True, "hint": None})
+    text, kind = payload.get("text"), payload.get("kind")
+    if not isinstance(text, str) or not db_operations.save_exercise_hint(exercise, text, kind):
+        return jsonify({"ok": False}), 400
+    return jsonify({"ok": True, "hint": db_operations.exercise_hint(exercise)})
 
 
 @app.route("/session/progress")
