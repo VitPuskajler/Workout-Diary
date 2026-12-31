@@ -805,14 +805,18 @@
     var trend = shown.length ? trendOf(shown) : null;
     chart.data.datasets[1].data = trend ? trend.line : [];
     if (trendText) {
-      if (!trend) {
-        trendText.textContent = "";
-      } else {
+      trendText.textContent = "";
+      if (trend) {
         var rate = trend.perWeek;
         var verdict = Math.abs(rate) <= FLAT_PER_WEEK ? wdT("Steady")
           : rate > 0 ? wdT("Going up") : wdT("Going down");
-        trendText.textContent = verdict + " · " + (rate > 0 ? "+" : rate < 0 ? "−" : "")
-          + number(Math.abs(rate)) + " " + wdT("kg a week");
+        // "+0,2 kg" in the user's decimal separator, bold.
+        var amount = (rate > 0 ? "+" : rate < 0 ? "−" : "")
+          + Math.abs(rate).toLocaleString(document.documentElement.lang || undefined,
+              { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " kg";
+        var strong = document.createElement("strong");
+        strong.textContent = amount;
+        trendText.append(verdict + " · ", strong, " " + wdT("a week"));
       }
     }
     // One point alone would sit on an axis zero days wide - give it a week

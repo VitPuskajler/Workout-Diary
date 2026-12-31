@@ -436,19 +436,20 @@
             </select>
         </div>
 
+        {# What the trend line says: going up / steady / going down, and how many kg a week (bodyChart.js). #}
+        <p class="text-center mb-2" id="bodyTrend"></p>
+
         <div class="wd-chart-box">
             <canvas id="bodyChart" aria-label="{{ _("Body weight") }}" role="img"></canvas>
             <p id="bodyChartEmpty" class="position-absolute top-50 start-50 translate-middle text-center text-body-secondary d-none mb-0"></p>
         </div>
         {# The legend: one key per thing the chart draws, then what the trend says. #}
-        <ul class="wd-legend list-unstyled small text-body-secondary mt-2 mb-1" aria-label="{{ _("Legend") }}">
+        <ul class="wd-legend list-unstyled small text-body-secondary mt-2 mb-4" aria-label="{{ _("Legend") }}">
             <li><span class="wd-key wd-key-weight" aria-hidden="true"></span>{{ _("Body weight") }}</li>
             <li><span class="wd-key wd-key-measure" aria-hidden="true"></span>{{ _("measurements logged that day") }}</li>
             <li><span class="wd-key wd-key-creatine" aria-hidden="true"></span>{{ _("creatine") }}</li>
             <li><span class="wd-key wd-key-trend" aria-hidden="true"></span>{{ _("weekly average trend") }}</li>
         </ul>
-        <p class="text-center mb-1"><strong id="bodyTrend"></strong></p>
-        <p class="small text-body-secondary text-center mb-4">{{ _("Tap a point to see your measurements from that time.") }}</p>
 
 
         <div id="latestMeasurements"></div>
