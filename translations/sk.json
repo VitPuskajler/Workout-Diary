@@ -70,6 +70,8 @@
   "Hint": "Tip",
   "Switch to hints?": "Prepnúť na tip?",
   "What you write here is saved as a hint for this exercise's next workout, not as a note to the set.": "Čo sem napíšeš, sa uloží ako tip na ďalší tréning tohto cviku, nie ako poznámka k sérii.",
+  "Switch to: {name}": "Prepnúť na: {name}",
+  "Switch to exercise: {name}": "Prepnúť na cvik: {name}",
   "Switch": "Prepnúť",
   "Switch between a note and a hint for the next workout": "Prepnúť medzi poznámkou a tipom na ďalší tréning",
   "Done - take it off": "Hotovo - zrušiť",
