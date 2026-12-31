@@ -27,6 +27,19 @@
     color: var(--bs-secondary-color, #6c757d);
   }
 
+    /* "SS · Calf Raise" under a set done as a superset (the stopwatch's SSet):
+       the exercise it was paired with. Yellow like the SSet button. */
+    .wd-ss-tag {
+      font-size: .7rem;
+      line-height: 1.1;
+      margin-top: 3px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #b38600;
+      font-weight: 600;
+    }
+
     .placeholder-red::placeholder {
       color: red;
     }
@@ -208,35 +221,11 @@
 
         {% else %}
 
-        <!-- Form for choosing an exercise from the dropdown -->
-        <form action="{{ url_for('intuitive_training') }}" method="POST">
-          <input type="hidden" name="action" value="choose_exercise">
-          <div class="mb-3">
-            <select class="form-select text-center fw-bolder" aria-label="{{ _("Select exercise") }}" onchange="this.form.submit()"
-              name="chosen_exercise">
-
-              {% if selected_exercise %}
-
-              <option value="{{ selected_exercise }}">{{ exercise_label(selected_exercise) }}</option>
-
-              {% else %}
-
-              <option>{{ _("Choose your exercise") }}</option>
-
-              {% endif %}
-
-              {% for x in saved_exercises %}
-              {% if x == selected_exercise %}
-              {# do nothing #}
-              {% else %}
-              <option value="{{ x }}">{{ exercise_label(x) }}</option>
-
-              {% endif %}
-              <!-- Exercises will be added based on user's choice -->
-              {% endfor %}
-            </select>
-          </div>
-        </form>
+        {# The exercise's name as the page's title - picking another exercise is
+           the table below and the arrows, as on Training Session. #}
+        <div class="mb-3 px-1">
+          <h1 class="wd-ex-title" id="wdExTitle">{{ exercise_label(selected_exercise) if selected_exercise else _("Select an exercise") }}</h1>
+        </div>
 
         <!-- History of previous sets - only reachable once today's freestyle
              session exists (this whole block sits inside the "today_session
@@ -263,6 +252,7 @@
                   </tr>
                 </thead>
                 <tbody>
+                  {% set ss = superset_partners(preview) %}
                   {% for row in preview %}
                   <tr class="{% if row.done is not none %}table-info{% endif %}">
                     <td>
@@ -276,6 +266,7 @@
                     </td>
                     <td>
                       <div class="center-container"> {{row.notes if row.notes else "-"}} </div>
+                      {% if ss.get(row.entry_id) %}<span class="wd-ss-tag" title="{{ _("Superset with {name}", name=exercise_label(ss[row.entry_id])) }}">SS · {{ exercise_label(ss[row.entry_id]) }}</span>{% endif %}
                     </td>
                   </tr>
                   {% endfor %}
@@ -298,8 +289,12 @@
               <tr>
                 <td style="position: relative;">
 
-                  <input type="text" id="new_exercise" name="exercise" class="form-control text-center mb-3" value=""
-                    autocomplete="off" placeholder="{{ _("Exercise Name") }}" />
+                  {# Typed, if you know what you want - or the button: the whole list in a window. #}
+                  <div class="d-flex gap-2 align-items-stretch mb-3">
+                    <input type="text" id="new_exercise" name="exercise" class="form-control text-center" value=""
+                      autocomplete="off" placeholder="{{ _("Exercise Name") }}" />
+                    {% with picker_part="button" %}{% include "partials/_exercise_picker.html" %}{% endwith %}
+                  </div>
 
                   <ul id="exercise_suggestions" class="dropdown-menu" style="width: 100%; display: none"></ul>
                 </td>
@@ -460,31 +455,7 @@
               </table>
 
               {% if selected_exercise is not none %}
-              <div class="d-flex justify-content-between align-items-start" style="margin-top: -2em;">
-                <button type="submit" name="previous_day"
-                  class="btn p-0 border rounded-3 shadow-sm d-flex justify-content-center align-items-center"
-                  style="width: 8%; max-width: 55px; aspect-ratio: 1.3; border-color: #bbb; background-color: #fff; transition: all 0.25s ease;">
-                  <img src="{{ url_for('static', filename='pictures/left_arrow.png') }}" alt="{{ _("Previous Exercise") }}"
-                    style="width: 65%; height: auto;">
-                </button>
-
-                <button type="submit" name="next_day"
-                  class="btn p-0 border rounded-3 shadow-sm d-flex justify-content-center align-items-center"
-                  style="width: 8%; max-width: 55px; aspect-ratio: 1.3; border-color: #bbb; background-color: #fff; transition: all 0.25s ease;">
-                  <img src="{{ url_for('static', filename='pictures/right_arrow.png') }}" alt="{{ _("Next Exercise") }}"
-                    style="width: 65%; height: auto;">
-                </button>
-              </div>
-
-              <style>
-                button[name="previous_day"]:hover,
-                button[name="next_day"]:hover {
-                  border-color: #888;
-                  background-color: #f3f3f3;
-                  transform: translateY(-2px);
-                  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
-                }
-              </style>
+              {% with nav_exercises=saved_exercises, nav_current=selected_exercise %}{% include "partials/_plan_nav.html" %}{% endwith %}
               {% endif %}
 
               {# Right-handed (Customization): the two swap sides, as on
@@ -514,47 +485,53 @@
                 <form action="{{ url_for('intuitive_training') }}" method="POST" id="removeExerciseForm">
                   <input type="hidden" name="action" value="remove_exercise">
                 </form>
+                {# The same table as on Training Session: icon, name, sets - the whole row
+                   switches to that exercise; Change order (below) drags them. The sets
+                   are the ones done today. Edit adds the swipe-to-delete column. #}
+                {% set show_icons = current_user.show_session_icons %}
+                {% set animate_icons = show_icons and current_user.animate_session_icons %}
+                {% set show_names = current_user.show_session_names %}
+                {% set icon_col = show_icons and show_names %}
+                {% macro icon_picture(exercise) -%}
+                  {%- set still = exercise_icon(exercise) -%}
+                  {%- set moving = exercise_icon_moving(exercise) if still and animate_icons else none -%}
+                  {%- if still %}<picture>
+                    {%- if moving %}<source srcset="{{ moving }}" media="(prefers-reduced-motion: no-preference)">{% endif -%}
+                    <img src="{{ still }}" alt=""></picture>{% endif -%}
+                {%- endmacro %}
                 <form action="{{ url_for('intuitive_training') }}" method="POST">
                   <input type="hidden" name="action" value="choose_exercise">
-                  <table class="table table-striped text-center mb-1" id="todaysExercises">
+                  <table class="table table-striped text-center mb-2{% if not show_names %} wd-no-names{% endif %}" id="exercisePreview">
                     <thead>
                       <tr>
-                        <th>{{ _("Exercise") }}</th>
-                        <th>{{ _("Set") }}</th>
-                        <th>RPE</th>
+                        {% if icon_col %}<th style="width: 12%" aria-hidden="true"></th>{% endif %}
+                        <th style="width: {{ '68%' if icon_col else ('80%' if show_names else '50%') }}" class="wd-ex-col">{{ _("Exercise") }}</th>
+                        <th style="width: {{ '20%' if show_names else '50%' }}" class="wd-sets-col">{{ _("Sets") }}</th>
                         <th class="wd-edit-only" style="min-width: 0; width: 44px;"><span class="visually-hidden">{{ _("Delete") }}</span></th>
                       </tr>
                     </thead>
                     <tbody>
                       {% for item in exercises_overview %}
-                      <tr class="{% if item.done %}table-success{% endif %}" data-wd-swipe>
-                        <td>
-                          <button type="submit" name="chosen_exercise" value="{{item.exercise}}"
-                            class="btn p-0 border-0 shadow-none w-100 d-flex align-items-center gap-2 text-start {% if item.exercise == selected_exercise %}text-success-emphasis fw-bold{% endif %}">
-                            {# Moving, like on Training Session, when "Animate icons" is on in
-                               Customization - never with "reduce motion" on: <picture> then
-                               picks the still drawing, no script needed. #}
-                            {% set icon = exercise_icon(item.exercise) %}
-                            {% set moving = exercise_icon_moving(item.exercise) if icon and current_user.animate_session_icons else none %}
-                            {% if icon %}<picture style="flex: 0 0 34px; line-height: 0;">
-                              {%- if moving %}<source srcset="{{ moving }}" media="(prefers-reduced-motion: no-preference)">{% endif -%}
-                              <img src="{{ icon }}" width="34" height="34" alt="" aria-hidden="true"></picture>{% endif %}
-                            <span>{{ exercise_label(item.exercise) }}</span>
-                          </button>
+                      {% set row_icon = icon_picture(item.exercise) if show_icons else "" %}
+                      {% set row_named = show_names or not (row_icon|trim) %}
+                      <tr class="{% if item.done %}table-success{% endif %}" data-we-id="{{ item.id }}" data-wd-swipe>
+                        {% if icon_col %}<td class="wd-icon-cell"><span class="wd-plan-icon">{{ row_icon }}</span></td>{% endif %}
+                        <td class="wd-ex-col">
+                          <div class="wd-ex-cell">
+                            <button type="submit" name="chosen_exercise" value="{{ item.exercise }}"
+                              {% if not row_named %}title="{{ exercise_label(item.exercise) }}" aria-label="{{ exercise_label(item.exercise) }}"{% endif %}
+                              class="btn p-0 border-0 shadow-none w-100 {% if item.done %}text-success-emphasis{% endif %}{% if item.exercise == selected_exercise %} fw-bold{% endif %}">
+                              {% if row_icon|trim and not icon_col %}<span class="wd-plan-icon">{{ row_icon }}</span>{% endif %}
+                              {% if row_named %}<span class="wd-ex-name">{{ exercise_label(item.exercise) }}</span>{% endif %}
+                            </button>
+                            <span class="wd-drag-handle" role="button" tabindex="-1"
+                              aria-label="{{ _("Drag to reorder") }}" title="{{ _("Drag to reorder") }}">
+                              <svg width="22" height="22" fill="currentColor" aria-hidden="true"><use href="#grip-lines"></use></svg>
+                            </span>
+                          </div>
                         </td>
-                        <td style="white-space: nowrap;">
-                          {% if item.best %}
-                          {{item.best.weight}} {{item.best.unit}} x {{item.best.reps}}{% if is_timed(item.exercise) %} s{% endif %}
-                          {% else %}
-                          -
-                          {% endif %}
-                        </td>
-                        <td>
-                          {% if item.best and item.best.rpe %}
-                          {{item.best.rpe}}
-                          {% else %}
-                          -
-                          {% endif %}
+                        <td class="wd-sets-col">
+                          <div class="col-10 center-container">{{ item.sets if item.sets else "-" }}</div>
                         </td>
                         <td class="wd-edit-only wd-swipe-cell p-0">
                           <button type="button" class="btn btn-link text-secondary p-1 wd-swipe-open"
@@ -572,12 +549,45 @@
                     </tbody>
                   </table>
                 </form>
+                {# Change order: grey until tapped, then green with drag handles on the
+                   rows; tapped again it saves today's order (partials/_plan_reorder.html). #}
+                {% if exercises_overview|length > 1 %}
+                <div class="wd-reorder-slot">
+                  <button type="button" id="wdReorderToggle" class="btn btn-outline-secondary wd-reorder-btn"
+                    aria-pressed="false" aria-label="{{ _("Change order") }}" title="{{ _("Change order") }}"
+                    data-label-on="{{ _("Save order") }}" data-label-off="{{ _("Change order") }}">
+                    <svg width="18" height="18" aria-hidden="true" fill="currentColor"><use href="#arrow-down-up"></use></svg>
+                  </button>
+                </div>
+                {% endif %}
               </div>
             </div>
           </div>
           {% endif %}
           {% endif %}
 
+          {% include "partials/_plan_table_style.html" %}
+          {% if exercises_overview %}{% include "partials/_plan_reorder.html" %}{% endif %}
+          {% if today_session %}{% with picker_part="window" %}{% include "partials/_exercise_picker.html" %}{% endwith %}{% endif %}
+          <script>
+            // The exercise's name on one line: a long name gets a smaller font
+            // (as on Training Session).
+            (function () {
+              function fitExerciseTitle() {
+                const title = document.getElementById("wdExTitle");
+                if (!title) return;
+                title.style.fontSize = "";
+                let scale = 1;
+                while (title.scrollWidth > title.clientWidth && scale > 0.45) {
+                  scale -= 0.05;
+                  title.style.fontSize = (2.5 * scale).toFixed(3) + "rem";
+                }
+              }
+              fitExerciseTitle();
+              if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitExerciseTitle);
+              window.addEventListener("resize", fitExerciseTitle);
+            })();
+          </script>
           {% with sw_exercise=selected_exercise, sw_colored=false, sw_exercises=exercises_overview|map(attribute='exercise')|list %}
           {% include "partials/_stopwatch.html" %}
           {% endwith %}

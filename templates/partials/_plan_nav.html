@@ -1,0 +1,125 @@
+{# The two arrows beside Confirm, as on Training Session (same markup and
+   script, templates/training_session.html - keep them in step).
+   Needs: nav_exercises (today's exercises in the plan's order) and
+   nav_current (the open one). Each button's value is the exercise it leads
+   to; the script redraws them from the table's order (SSet / Combo groups). #}
+            {% set nav_fallback_icon = url_for('static', filename='icons/exercises/dumbbell-bicep-curl.svg') %}
+            {# "Moving icons" in Customization plays these too - like the plan
+               table's icon_picture(), and never with "reduce motion" on. #}
+            {% macro nav_icon(exercise) -%}
+              {%- set still = exercise_icon(exercise) -%}
+              {%- set moving = exercise_icon_moving(exercise) if still and current_user.animate_session_icons else none -%}
+              <picture>
+                {%- if moving %}<source srcset="{{ moving }}" media="(prefers-reduced-motion: no-preference)">{% endif -%}
+                <img src="{{ still or url_for('static', filename='icons/exercises/dumbbell-bicep-curl.svg') }}" alt=""></picture>
+            {%- endmacro %}
+            {# The arrows lead along the order of the table below - the plan's,
+               but with SSet / Combo groups one under the other (that order
+               lives in this browser only, so the script at the end of this
+               block redraws these two from the table). Drawn here first from
+               the plan's order, for the first paint and for no JS: each
+               button's value is the exercise it leads to. #}
+            {% set nav_index = nav_exercises.index(nav_current) if nav_current in nav_exercises else none %}
+            {% set prev_exercise = nav_exercises[nav_index - 1] if nav_index is not none and nav_index > 0 else none %}
+            {% set next_exercise = nav_exercises[nav_index + 1] if nav_index is not none and nav_index + 1 < nav_exercises|length else none %}
+            {% set nav_data = {} %}
+            {% for name in nav_exercises %}
+              {%- set still = exercise_icon(name) -%}
+              {%- set moving = exercise_icon_moving(name) if still and current_user.animate_session_icons else none -%}
+              {%- set nav_added = nav_data.update({name: {
+                    "icon": still or nav_fallback_icon, "moving": moving,
+                    "prev": _("Previous: {name}", name=exercise_label(name)),
+                    "prevAria": _("Previous exercise: {name}", name=exercise_label(name)),
+                    "next": _("Next: {name}", name=exercise_label(name)),
+                    "nextAria": _("Next exercise: {name}", name=exercise_label(name))}}) -%}
+            {% endfor %}
+            <div class="d-flex justify-content-between align-items-start" id="wdNav" data-current="{{ nav_current or '' }}" style="margin-top: -2em;">
+              {% if prev_exercise %}
+              <button type="submit" name="previous_day" value="{{ prev_exercise }}" class="wd-nav-btn btn p-0 border rounded-3 shadow-sm"
+                title="{{ _("Previous: {name}", name=exercise_label(prev_exercise)) }}" aria-label="{{ _("Previous exercise: {name}", name=exercise_label(prev_exercise)) }}">
+                <span class="wd-nav-chevron" aria-hidden="true">&lsaquo;</span>
+                {{ nav_icon(prev_exercise) }}
+              </button>
+              {% else %}
+              <span class="wd-nav-btn" aria-hidden="true"></span>
+              {% endif %}
+
+              {% if next_exercise %}
+              <button type="submit" name="next_day" value="{{ next_exercise }}" class="wd-nav-btn btn p-0 border rounded-3 shadow-sm"
+                title="{{ _("Next: {name}", name=exercise_label(next_exercise)) }}" aria-label="{{ _("Next exercise: {name}", name=exercise_label(next_exercise)) }}">
+                {{ nav_icon(next_exercise) }}
+                <span class="wd-nav-chevron" aria-hidden="true">&rsaquo;</span>
+              </button>
+              {% else %}
+              <span class="wd-nav-btn" aria-hidden="true"></span>
+              {% endif %}
+            </div>
+            <script type="application/json" id="wdNavData">{{ nav_data|tojson }}</script>
+  <script>
+    // The arrows beside Confirm lead along the table's order - the plan's,
+    // with SSet / Combo groups one under the other (partials/_stopwatch.html
+    // moves the rows and calls this after it). That order lives in this
+    // browser only, so the two buttons are drawn here from the rows: the
+    // exercise above the current one and the one below. Each button's value
+    // is the exercise it leads to; the server checks it is in the day.
+    (function () {
+      function navButton(kind, name, info) {
+        var button = document.createElement("button");
+        button.type = "submit";
+        button.name = kind === "prev" ? "previous_day" : "next_day";
+        button.value = name;
+        button.className = "wd-nav-btn btn p-0 border rounded-3 shadow-sm";
+        button.title = info[kind];
+        button.setAttribute("aria-label", info[kind + "Aria"]);
+        var chevron = document.createElement("span");
+        chevron.className = "wd-nav-chevron";
+        chevron.setAttribute("aria-hidden", "true");
+        chevron.innerHTML = kind === "prev" ? "&lsaquo;" : "&rsaquo;";
+        var picture = document.createElement("picture");
+        if (info.moving) {
+          var source = document.createElement("source");
+          source.srcset = info.moving;
+          source.media = "(prefers-reduced-motion: no-preference)";
+          picture.appendChild(source);
+        }
+        var img = document.createElement("img");
+        img.src = info.icon; img.alt = "";
+        picture.appendChild(img);
+        if (kind === "prev") { button.appendChild(chevron); button.appendChild(picture); }
+        else { button.appendChild(picture); button.appendChild(chevron); }
+        return button;
+      }
+      function emptySlot() {
+        var slot = document.createElement("span");
+        slot.className = "wd-nav-btn";
+        slot.setAttribute("aria-hidden", "true");
+        return slot;
+      }
+      window.wdSyncNav = function () {
+        var nav = document.getElementById("wdNav");
+        var dataEl = document.getElementById("wdNavData");
+        var body = document.querySelector("#exercisePreview tbody");
+        if (!nav || !dataEl || !body) return;
+        var data;
+        try { data = JSON.parse(dataEl.textContent); } catch (err) { return; }
+        var names = [];
+        Array.prototype.forEach.call(body.rows, function (row) {
+          var button = row.querySelector("button[name=chosen_exercise]");
+          if (button && data[button.value]) names.push(button.value);
+        });
+        var at = names.indexOf(nav.dataset.current);
+        if (at < 0) return;               // not in the table: as the server drew it
+        var prev = at > 0 ? names[at - 1] : null;
+        var next = at + 1 < names.length ? names[at + 1] : null;
+        // Already as it should be (the same exercises): leave the buttons be.
+        var oldPrev = nav.querySelector("button[name=previous_day]");
+        var oldNext = nav.querySelector("button[name=next_day]");
+        if ((oldPrev ? oldPrev.value : null) === prev && (oldNext ? oldNext.value : null) === next) return;
+        nav.innerHTML = "";
+        nav.appendChild(prev ? navButton("prev", prev, data[prev]) : emptySlot());
+        nav.appendChild(next ? navButton("next", next, data[next]) : emptySlot());
+      };
+      window.wdSyncNav();
+      document.addEventListener("wd-swapped", window.wdSyncNav);
+    })();
+  </script>

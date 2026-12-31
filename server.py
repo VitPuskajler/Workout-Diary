@@ -190,6 +190,7 @@ check_c_session = db_operations.check_c_session
 create_custom_workout_plan = db_operations.create_custom_workout_plan
 load_custom_exercises_for_day = db_operations.load_custom_exercises_for_day
 custom_session_exercises_overview = db_operations.custom_session_exercises_overview
+reorder_custom_exercises = db_operations.reorder_custom_exercises
 exercise_progress_chart_data = db_operations.exercise_progress_chart_data
 data_for_graph= db_operations.data_for_graph
 statistics_for_exercise = db_operations.statistics_for_exercise
@@ -2606,7 +2607,12 @@ def intuitive_training():
                 modify_set(submitted_data)
                 add_set_to_db(submitted_data, selected_exercise, "c")
 
-            target_exercise = arrow_buttons_next_exercise(move, selected_exercise, "c")
+            # The arrow's value is the exercise it leads to, along the order
+            # the page showed (SSet / Combo groups one under the other, which
+            # only the browser knows); the plan's order is the fallback.
+            target_exercise = (
+                submitted_data.get(move) if submitted_data.get(move) in saved_exercises
+                else arrow_buttons_next_exercise(move, selected_exercise, "c"))
             if target_exercise:
                 session["chosen_exercise_by_user"] = target_exercise
                 session.pop("new_exercise", None)
@@ -2630,6 +2636,30 @@ def intuitive_training():
                     session.pop("new_exercise", None)
                 flash(_('Removed "{name}" from today. Sets already logged are kept in Training Progress.',
                         name=removed_exercise), "success")
+            return redirect(url_for("intuitive_training"))
+
+        if action == "save_order":
+            # Reorder mode under the exercise table: order_0 is today's plan
+            # (workout_exercise_ids in their new order). Only the order is
+            # saved - never a set.
+            reorder_custom_exercises(submitted_data)
+            return redirect(url_for("intuitive_training"))
+
+        if action == "add_exercise":
+            # Picked in the "Choose exercise" window: onto today's plan and
+            # open on it - no set needed first. Resolved against the catalog
+            # like a typed name, so nothing outside it gets in.
+            picked = (submitted_data.get("exercise") or "").strip()
+            english = english_exercise_name(picked)
+            catalog_name = next(
+                (n for n in fetch_exercise_suggestions(english) if n.lower() == english.lower()), None)
+            if catalog_name is None:
+                flash(_('"{name}" is not in the exercise list - pick one of the suggestions. Nothing was saved.',
+                        name=picked), "warning")
+            else:
+                create_custom_workout_exercise(catalog_name)
+                session["chosen_exercise_by_user"] = catalog_name
+                session.pop("new_exercise", None)
             return redirect(url_for("intuitive_training"))
 
         if action == "choose_exercise":

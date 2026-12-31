@@ -1,0 +1,184 @@
+{# "Choose exercise": the whole catalog in a window - search, muscle group,
+   every exercise with its drawing. The same list as Create Workout's, from
+   the same /exercise_catalog. A tap sends the exercise to today's plan
+   (action=add_exercise) and the page opens on it.
+
+   Included twice, because the window must stand outside every <form> (it has
+   a form of its own) while the button sits in the one with the name field:
+     {% with picker_part="button" %}{% include "partials/_exercise_picker.html" %}{% endwith %}
+     {% with picker_part="window" %}{% include "partials/_exercise_picker.html" %}{% endwith %}
+
+   Not shared with Create Workout (its own window is built into that page and
+   fills a plan row instead), so a change to how the list looks goes into both. #}
+{% if picker_part == "button" %}
+<style>
+  .wd-pick-btn { flex: 0 0 auto; width: 46px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  .wd-pick-btn svg { width: 22px; height: 22px; }
+</style>
+<button type="button" id="wdPickBtn" class="btn btn-success wd-pick-btn" data-bs-toggle="modal" data-bs-target="#wdPicker"
+  title="{{ _("Choose from the list") }}" aria-label="{{ _("Choose from the list") }}">
+  <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5z"/>
+  </svg>
+</button>
+{% else %}
+<style>
+  #wdPicker .wd-pick-side { flex: 0 0 42%; width: 42%; text-align: center; text-align-last: center; padding: .375rem .25rem; background-image: none; }
+  #wdPicker .wd-catalog img, #wdPicker .wd-catalog .wd-icon-blank { width: 40px; height: 40px; flex: 0 0 40px; }
+  #wdPicker_search::placeholder { font-size: .9rem; }
+</style>
+
+<div class="modal fade" id="wdPicker" tabindex="-1" aria-hidden="true" aria-labelledby="wdPickerTitle">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="wdPickerTitle">{{ _("Choose exercise") }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _("Close") }}"></button>
+      </div>
+      <div class="modal-body pt-2">
+        <div class="d-flex gap-2 mb-2 sticky-top bg-body pt-1 pb-2">
+          <input type="search" class="form-control" id="wdPicker_search" autocomplete="off"
+            placeholder="{{ _("Filter by name…") }}" aria-label="{{ _("Filter by name…") }}">
+          <select class="form-select wd-pick-side" id="wdPicker_group" aria-label="{{ _("Muscle group") }}">
+            <option value="">{{ _("All groups") }}</option>
+          </select>
+        </div>
+        <div class="list-group wd-catalog" id="wdPicker_list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{# The pick leaves as its own little form: the set being typed is not part of it. #}
+<form id="wdPickForm" action="{{ url_for('intuitive_training') }}" method="POST" hidden>
+  <input type="hidden" name="action" value="add_exercise">
+  <input type="hidden" name="exercise" id="wdPickName" value="">
+</form>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const modalEl = document.getElementById("wdPicker");
+    const list = document.getElementById("wdPicker_list");
+    const search = document.getElementById("wdPicker_search");
+    const groupSelect = document.getElementById("wdPicker_group");
+    if (!modalEl || !list) return;
+    const ICONS = {
+      base: "{{ url_for('static', filename='icons/exercises/') }}",
+      slugs: new Set({{ exercise_icon_slugs|tojson }}),
+      choices: {{ exercise_icon_choices()|tojson }},
+      animated: new Set({{ exercise_icon_animated_slugs|tojson }}),
+    };
+    const LOADING = {{ _("Loading…")|tojson }};
+    let rows = null;       // [{item, el, text}] once built
+    let loading = null;
+
+    // Lower case, accents dropped - "sikmy" finds "Šikmý".
+    const fold = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+    // The icons play their rep while on screen in the open list, and only then.
+    const watcher = "IntersectionObserver" in window
+      ? new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          const img = entry.target;
+          const want = entry.isIntersecting ? img.dataset.wdMoving : img.dataset.wdStill;
+          if (img.getAttribute("src") !== want) img.src = want;
+        });
+      }, { root: list.closest(".modal-body") })
+      : null;
+    modalEl.addEventListener("hidden.bs.modal", function () {
+      list.querySelectorAll("img[data-wd-moving]").forEach(function (img) {
+        if (img.getAttribute("src") !== img.dataset.wdStill) img.src = img.dataset.wdStill;
+      });
+    });
+
+    // Same rule as exercise_icon() in server.py.
+    function iconSlug(name) {
+      const slug = ICONS.choices[name] || (name.toLowerCase().match(/[a-z0-9]+/g) || []).join("-");
+      return ICONS.slugs.has(slug) ? slug : null;
+    }
+    function iconFor(name) {
+      const slug = iconSlug(name);
+      if (!slug) {
+        const blank = document.createElement("span");
+        blank.className = "wd-icon-blank";
+        return blank;
+      }
+      const icon = document.createElement("img");
+      icon.loading = "lazy";
+      icon.src = ICONS.base + slug + ".svg";
+      icon.alt = "";
+      if (ICONS.animated.has(slug)) {
+        icon.dataset.wdStill = icon.src;
+        icon.dataset.wdMoving = ICONS.base + "anim/" + slug + ".svg";
+        if (watcher) watcher.observe(icon);
+      }
+      return icon;
+    }
+
+    function choose(item) {
+      document.getElementById("wdPickName").value = item.name;   // the English name
+      document.getElementById("wdPickForm").submit();
+    }
+
+    function build(data) {
+      data.groups.forEach(function (pair) {
+        const option = document.createElement("option");
+        option.value = pair[0];
+        option.textContent = pair[1];
+        groupSelect.appendChild(option);
+      });
+      const groupLabel = Object.fromEntries(data.groups);
+      list.innerHTML = "";
+      rows = data.items.map(function (item) {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className = "list-group-item list-group-item-action d-flex align-items-center gap-3";
+        el.addEventListener("click", function () { choose(item); });
+        const text = document.createElement("span");
+        text.className = "flex-grow-1";
+        text.textContent = item.label;
+        const meta = document.createElement("small");
+        meta.className = "text-body-secondary text-end";
+        meta.textContent = groupLabel[item.group] || item.group;
+        el.append(iconFor(item.name), text, meta);
+        list.appendChild(el);
+        return { item: item, el: el, text: fold(item.label + " " + item.name) };
+      });
+    }
+
+    function filter() {
+      if (!rows) return;
+      const words = fold(search.value.trim()).split(/\s+/).filter(Boolean);
+      const group = groupSelect.value;
+      rows.forEach(function (row) {
+        const match = (!group || row.item.group === group) && words.every((w) => row.text.includes(w));
+        row.el.classList.toggle("d-none", !match);
+      });
+    }
+
+    function load() {
+      if (!loading) {
+        list.textContent = LOADING;
+        loading = fetch("{{ url_for('exercise_catalog') }}", { credentials: "same-origin" })
+          .then((response) => response.json())
+          .then(function (data) { build(data); filter(); })
+          .catch(function () { loading = null; list.textContent = ""; });
+      }
+      return loading;
+    }
+
+    modalEl.addEventListener("show.bs.modal", function () {
+      search.value = "";
+      groupSelect.value = "";
+      filter();
+      load();
+    });
+    // Typing straight away on a computer; on a phone that would only throw
+    // the keyboard over the list.
+    modalEl.addEventListener("shown.bs.modal", function () {
+      if (!window.matchMedia("(max-width: 576px)").matches) search.focus();
+    });
+    search.addEventListener("input", filter);
+    groupSelect.addEventListener("change", filter);
+  });
+</script>
+{% endif %}

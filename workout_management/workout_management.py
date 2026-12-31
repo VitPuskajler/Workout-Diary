@@ -4413,7 +4413,7 @@ class WorkoutManagement:
         ]
 
         overview = []
-        for exercise_name in self.load_custom_exercises_for_day():
+        for plan_row_id, exercise_name in self._custom_plan_rows():
             exercise_row = self.find_exercise_id_db(exercise_name)
             if not exercise_row:
                 continue
@@ -4425,21 +4425,68 @@ class WorkoutManagement:
                 if best_entry is not None:
                     break
 
-            done = False
+            # Sets logged today - the "Sets" column of the table, as on
+            # Training Session (there it is the plan's number).
+            sets_done = 0
             if today_session_id is not None:
-                done = (
+                sets_done = (
                     db.session.query(ExerciseEntries.entry_id)
                     .filter(
                         ExerciseEntries.session_id == today_session_id,
                         ExerciseEntries.exercise_id == exercise_id,
                     )
-                    .first()
-                    is not None
+                    .count()
                 )
 
-            overview.append({"exercise": exercise_name, "best": best_entry, "done": done})
+            overview.append({"id": plan_row_id, "exercise": exercise_name, "best": best_entry,
+                             "done": sets_done > 0, "sets": sets_done})
 
         return overview
+
+    def _custom_plan_rows(self):
+        """[(workout_exercise_id, exercise name)] of today's freestyle plan, in
+        the plan's order - the id is what the drag-to-reorder mode sends back."""
+        user_id_db = self.current_user_id_db()
+        today, tomorrow = self._today_bounds()
+        today_workout = (
+            db.session.query(WorkoutPlan)
+            .filter(
+                WorkoutPlan.user_id == user_id_db,
+                WorkoutPlan.created_at >= today,
+                WorkoutPlan.created_at < tomorrow,
+                WorkoutPlan.workout_name == "c",
+            )
+            .first()
+        )
+        if today_workout is None:
+            return []
+        rows = []
+        for row in self._workout_exercises_ordered(today_workout.workout_id):
+            name = self.find_exercise_name_db(row.exercise_id)
+            if name:
+                rows.append((row.workout_exercise_id, name[0]))
+        return rows
+
+    def reorder_custom_exercises(self, submitted_data):
+        """Reorder mode of Intuitive Training: order_0 is today's freestyle
+        plan's workout_exercise_ids in their new order. The same code as the
+        mesocycle plan's (reorder_exercises), with today's "c" plan as its one
+        and only day - it drops every id that is not a row of that plan."""
+        user_id_db = self.current_user_id_db()
+        today, tomorrow = self._today_bounds()
+        today_workout = (
+            db.session.query(WorkoutPlan.workout_id)
+            .filter(
+                WorkoutPlan.user_id == user_id_db,
+                WorkoutPlan.created_at >= today,
+                WorkoutPlan.created_at < tomorrow,
+                WorkoutPlan.workout_name == "c",
+            )
+            .first()
+        )
+        if today_workout is None:
+            return
+        self.reorder_exercises({"order_0": submitted_data.get("order_0", "")}, 1, [today_workout[0]])
 
     # JSON-ready series for the client-side Chart.js graph on /statistics.
     # Used to be a server-rendered matplotlib PNG - a static image can't

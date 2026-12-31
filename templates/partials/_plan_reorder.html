@@ -1,0 +1,253 @@
+{# Change order on Intuitive Training: the same mode as Training Session's
+   (templates/training_session.html, "Reorder mode") - a grey button under the
+   exercise table, tapped it turns green, the rows get handles to drag, and
+   tapped again it saves today's order (action=save_order, order_0 = the plan
+   rows' workout_exercise_ids; server.py -> reorder_custom_exercises()).
+   Keep the two in step - tools/parity_hook.py reminds you.
+
+   Needs on the page: #exercisePreview (rows with data-we-id and a
+   .wd-drag-handle), #wdReorderToggle, and the hidden form #wdOrderForm. #}
+<svg xmlns="http://www.w3.org/2000/svg" class="d-none">
+    <symbol id="grip-lines" viewBox="0 0 16 16">
+      <path d="M2 5.5a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5m0 2.5a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11A.5.5 0 0 1 2 8m0 2.5a.5.5 0 0 1 .5-.5h11a.5.5 0 0 1 0 1h-11a.5.5 0 0 1-.5-.5"/>
+    </symbol>
+    <symbol id="arrow-down-up" viewBox="0 0 16 16">
+      <path fill-rule="evenodd" d="M11.5 15a.5.5 0 0 0 .5-.5V2.707l3.146 3.147a.5.5 0 0 0 .708-.708l-4-4a.5.5 0 0 0-.708 0l-4 4a.5.5 0 1 0 .708.708L11 2.707V14.5a.5.5 0 0 0 .5.5m-7-14a.5.5 0 0 1 .5.5v11.793l3.146-3.147a.5.5 0 0 1 .708.708l-4 4a.5.5 0 0 1-.708 0l-4-4a.5.5 0 0 1 .708-.708L4 13.293V1.5a.5.5 0 0 1 .5-.5"/>
+    </symbol>
+</svg>
+<style>
+            /* Reorder mode: the Sets column goes too, the Exercise cell takes
+               the whole row and the handle sits on the right, under the thumb. */
+            .wd-ex-cell .wd-drag-handle { display: none; }
+            body.wd-reorder .wd-ex-cell .wd-drag-handle { display: inline-flex; flex: 0 0 auto; }
+            body.wd-reorder #exercisePreview .wd-sets-col { display: none; }
+            body.wd-reorder #exercisePreview .wd-ex-col { width: auto !important; }
+            body.wd-reorder #exercisePreview tbody tr { cursor: default; }
+            body.wd-reorder #exercisePreview tbody tr.wd-act-row { display: none; }
+            #exercisePreview td.wd-act-cell { padding: 6px 0; background: transparent; box-shadow: none; }
+
+            .wd-drag-handle {
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              width: 32px;
+              height: 44px;
+              margin-right: -.25rem;
+              color: var(--bs-secondary-color, #6c757d);
+              cursor: grab;
+              /* only the handle stops the page scrolling, the rest of a row still scrolls */
+              touch-action: none;
+              -webkit-user-select: none;
+              user-select: none;
+            }
+            .wd-drag-handle:active { cursor: grabbing; }
+            .wd-drag-ghost > td { opacity: 0.35; }
+            .wd-drag-chosen > td {
+              --bs-table-bg-state: #cfe2ff;
+              --bs-table-accent-bg: #cfe2ff;
+            }
+
+            /* The slot keeps the button's place, so nothing jumps when it
+               leaves for the bottom of the screen. */
+            .wd-reorder-slot {
+              display: flex;
+              justify-content: center;
+              height: 40px;
+              margin-bottom: 3rem;
+            }
+            .wd-reorder-btn {
+              width: 40px;
+              height: 40px;
+              padding: 0;
+              border-radius: 50%;
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+            }
+            body.wd-reorder .wd-reorder-btn {
+              position: fixed;
+              left: 50%;
+              bottom: var(--wd-reorder-bottom, 16px);
+              transform: translateX(-50%);
+              z-index: 1040;
+              width: 56px;
+              height: 56px;
+              box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+            }
+            body.wd-reorder .wd-reorder-btn svg { width: 24px; height: 24px; }
+
+            /* "Finish reordering first" - near the top, above everything */
+            #wdReorderNote {
+              position: fixed;
+              top: 70px;
+              left: 50%;
+              transform: translateX(-50%);
+              z-index: 1060;
+              width: calc(100% - 32px);
+              max-width: 420px;
+              display: none;
+            }
+            #wdReorderNote.show { display: block; }
+
+</style>
+<div id="wdReorderNote" class="alert alert-warning py-2 mb-0 text-center shadow" role="alert" aria-live="assertive">
+  {{ _("Finish changing the order first - tap the green button at the bottom to save it.") }}
+</div>
+<form id="wdOrderForm" action="{{ url_for('intuitive_training') }}" method="POST" hidden>
+  <input type="hidden" name="action" value="save_order">
+  <input type="hidden" name="order_0" id="wdOrderField" value="">
+</form>
+<script src="{{ url_for('static', filename='js/sortable.min.js') }}"></script>
+  <script>
+    (function () {
+      var sortable = null;
+      var startOrder = "";
+      var saving = false;
+      var noteTimer = null;
+
+      function on() { return document.body.classList.contains("wd-reorder"); }
+      function tbody() { return document.querySelector("#exercisePreview tbody"); }
+      function currentOrder() {
+        var body = tbody();
+        if (!body) { return ""; }
+        // Not Sortable's floating copy of the dragged row on a touch screen.
+        return Array.prototype.map.call(
+          body.querySelectorAll("tr[data-we-id]:not(.sortable-fallback)"),
+          function (tr) { return tr.dataset.weId; }
+        ).join(",");
+      }
+
+      function paint(button, active) {
+        button.classList.toggle("btn-outline-secondary", !active);
+        button.classList.toggle("btn-success", active);
+        button.setAttribute("aria-pressed", active ? "true" : "false");
+        var label = active ? button.dataset.labelOn : button.dataset.labelOff;
+        button.title = label;
+        button.setAttribute("aria-label", label);
+      }
+
+      // Sits just above the stopwatch bar, when there is one.
+      function placeButton() {
+        var bar = document.getElementById("wd-sw");
+        // fixed, so no offsetParent - its box says whether it is shown
+        var height = bar ? bar.getBoundingClientRect().height : 0;
+        var offset = height ? Math.round(height) + 12 : 16;
+        document.body.style.setProperty("--wd-reorder-bottom", offset + "px");
+      }
+
+      function start(button) {
+        var body = tbody();
+        if (!body || typeof Sortable === "undefined") { return; }
+        if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+        startOrder = currentOrder();
+        placeButton();
+        document.body.classList.add("wd-reorder");
+        paint(button, true);
+        // The table just lost three columns and about half its height; left
+        // alone the browser clamps the scroll and the page jumps. Line the
+        // list up under the navbar instead, so all of it is in view.
+        var table = document.getElementById("exercisePreview");
+        var nav = document.querySelector(".navbar.fixed-top");
+        if (table) {
+          var top = table.getBoundingClientRect().top + window.scrollY - (nav ? nav.offsetHeight : 0) - 8;
+          window.scrollTo(0, Math.max(0, top));
+        }
+        sortable = Sortable.create(body, {
+          handle: ".wd-drag-handle",
+          draggable: "tr[data-we-id]",
+          animation: 150,
+          ghostClass: "wd-drag-ghost",
+          chosenClass: "wd-drag-chosen",
+        });
+      }
+
+      function stop(button) {
+        if (sortable) { sortable.destroy(); sortable = null; }
+        document.body.classList.remove("wd-reorder");
+        if (button) { paint(button, false); }
+        saving = false;
+        hideNote();
+      }
+
+      // Its own small form (#wdOrderForm, outside every other form): the
+      // server sees save_order and does only that, never a set.
+      function finish(button) {
+        var order = currentOrder();
+        var form = document.getElementById("wdOrderForm");
+        if (order === startOrder || !form) { stop(button); return; }
+        document.getElementById("wdOrderField").value = order;
+        saving = true;
+        if (sortable) { sortable.option("disabled", true); }
+        button.disabled = true;
+        // The page comes back with the new order and a grey button.
+        form.submit();
+      }
+
+      function showNote() {
+        var note = document.getElementById("wdReorderNote");
+        if (!note) { return; }
+        note.classList.add("show");
+        clearTimeout(noteTimer);
+        noteTimer = setTimeout(hideNote, 2500);
+      }
+      function hideNote() {
+        var note = document.getElementById("wdReorderNote");
+        if (note) { note.classList.remove("show"); }
+        clearTimeout(noteTimer);
+      }
+
+      // What may still be used while reordering: the toggle, the handles (and
+      // the save itself, once it is on its way), and anything outside the set log and the exercise
+      // table (navbar, stopwatch).
+      function blocked(target) {
+        if (!on() || saving || !target || !target.closest) { return false; }
+        if (target.closest("#wdReorderToggle, .wd-drag-handle, #wdReorderNote")) { return false; }
+        // The page's content, not the navbar or the stopwatch bar.
+        return !!target.closest(".container") && !target.closest(".navbar, #wd-sw, .wd-sw-modal");
+      }
+
+      // Window, capture phase: runs before every other listener on the page,
+      // the row taps and Enter-to-Confirm included.
+      function guard(e) {
+        if (!blocked(e.target)) { return; }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.type === "focusin" && e.target.blur) { e.target.blur(); }
+        if (e.type !== "focusin") { showNote(); }
+      }
+      ["click", "focusin", "change", "submit"].forEach(function (type) {
+        window.addEventListener(type, guard, true);
+      });
+      // A select opens on press, before any click or focus.
+      window.addEventListener("mousedown", function (e) {
+        if (blocked(e.target) && e.target.closest("select, input, textarea")) {
+          e.preventDefault();
+          showNote();
+        }
+      }, true);
+      window.addEventListener("keydown", function (e) {
+        if (on() && (e.key === "Enter" || blocked(e.target))) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          showNote();
+        }
+      }, true);
+
+      // The toggle itself.
+      document.addEventListener("click", function (e) {
+        var button = e.target.closest && e.target.closest("#wdReorderToggle");
+        if (!button || saving) { return; }
+        if (on()) { finish(button); } else { start(button); }
+      });
+
+      // A dragged but unsaved order is lost on leaving the page - ask first.
+      window.addEventListener("beforeunload", function (e) {
+        if (on() && !saving && currentOrder() !== startOrder) {
+          e.preventDefault();
+          e.returnValue = "";
+        }
+      });
+
+      window.addEventListener("resize", function () { if (on()) { placeButton(); } });
+    })();
+  </script>
