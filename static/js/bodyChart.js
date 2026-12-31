@@ -685,6 +685,50 @@
     },
   };
 
+  // The trend: the weight averaged per calendar week (Monday to Sunday), and
+  // one straight line fitted through those weekly averages (least squares).
+  // Its slope says whether the weight is going up, down, or standing still.
+  // Amber, not green or red: those would say "good" or "bad", and which one
+  // a rising weight is depends on the goal (bulk or cut); green is also the
+  // creatine strip and the measurement diamonds.
+  var TREND_COLOUR = "#fd7e14";
+  var FLAT_PER_WEEK = 0.1;        // kg a week or less counts as steady
+
+  function weekStart(ms) {
+    var d = new Date(ms);
+    var back = (d.getDay() + 6) % 7;
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
+  }
+
+  // {line: [{x, y}, {x, y}], perWeek} - or null with fewer than 2 weeks.
+  function trendOf(points) {
+    var weeks = {};
+    points.forEach(function (p) {
+      var key = weekStart(p.x);
+      (weeks[key] = weeks[key] || []).push(p);
+    });
+    var avgs = Object.keys(weeks).map(function (key) {
+      var list = weeks[key];
+      var sum = function (f) { return list.reduce(function (a, p) { return a + f(p); }, 0); };
+      return { x: sum(function (p) { return p.x; }) / list.length, y: sum(function (p) { return p.y; }) / list.length };
+    });
+    if (avgs.length < 2) return null;
+    var n = avgs.length;
+    var mx = avgs.reduce(function (a, p) { return a + p.x; }, 0) / n;
+    var my = avgs.reduce(function (a, p) { return a + p.y; }, 0) / n;
+    var num = 0, den = 0;
+    avgs.forEach(function (p) { num += (p.x - mx) * (p.y - my); den += (p.x - mx) * (p.x - mx); });
+    if (!den) return null;
+    var slope = num / den;                       // kg per ms
+    var first = points[0].x, last = points[points.length - 1].x;
+    return {
+      line: [{ x: first, y: my + slope * (first - mx) }, { x: last, y: my + slope * (last - mx) }],
+      perWeek: slope * 7 * DAY,
+    };
+  }
+
+  var trendText = document.getElementById("bodyTrend");
+
   var chart = new Chart(canvas, {
     plugins: [creatineStrip],
     type: "line",
@@ -700,6 +744,17 @@
         pointHitRadius: 14,
         pointStyle: function (ctx) { return measuredDays[ctx.raw && ctx.raw.x] ? "rectRot" : "circle"; },
         pointBackgroundColor: function (ctx) { return measuredDays[ctx.raw && ctx.raw.x] ? "#198754" : "#0d6efd"; },
+      }, {
+        // the weekly-average trend line
+        data: [],
+        borderColor: TREND_COLOUR,
+        borderWidth: 3,
+        borderCapStyle: "round",
+        fill: false,
+        tension: 0,
+        pointRadius: 0,
+        pointHoverRadius: 0,
+        pointHitRadius: 0,
       }],
     },
     options: {
@@ -722,6 +777,7 @@
       plugins: {
         legend: { display: false },
         tooltip: {
+          filter: function (item) { return item.datasetIndex === 0; },
           callbacks: {
             title: function (items) { return formatDay(items[0].raw.x); },
             label: function (item) {
@@ -735,7 +791,8 @@
         },
       },
       onClick: function (event, elements) {
-        if (elements.length) showDetail(chart.data.datasets[0].data[elements[0].index]);
+        var hit = elements.filter(function (el) { return el.datasetIndex === 0; })[0];
+        if (hit) showDetail(chart.data.datasets[0].data[hit.index]);
       },
     },
   });
@@ -745,6 +802,19 @@
     var from = days === null ? -Infinity : parseDay(isoToday()) - days * DAY;
     var shown = weights.filter(function (w) { return w.x >= from; });
     chart.data.datasets[0].data = shown;
+    var trend = shown.length ? trendOf(shown) : null;
+    chart.data.datasets[1].data = trend ? trend.line : [];
+    if (trendText) {
+      if (!trend) {
+        trendText.textContent = "";
+      } else {
+        var rate = trend.perWeek;
+        var verdict = Math.abs(rate) <= FLAT_PER_WEEK ? wdT("Steady")
+          : rate > 0 ? wdT("Going up") : wdT("Going down");
+        trendText.textContent = verdict + " · " + (rate > 0 ? "+" : rate < 0 ? "−" : "")
+          + number(Math.abs(rate)) + " " + wdT("kg a week");
+      }
+    }
     // One point alone would sit on an axis zero days wide - give it a week
     // either side.
     var x = chart.options.scales.x;

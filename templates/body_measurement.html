@@ -208,6 +208,15 @@
             color: #fff;
         }
 
+        /* The weekly-average trend line (bodyChart.js, amber). */
+        .wd-trend-key {
+            display: inline-block;
+            width: 18px;
+            height: 3px;
+            border-radius: 2px;
+            background: #fd7e14;
+            vertical-align: middle;
+        }
         /* Creatine days: the green strip along the bottom of the chart. */
         .wd-creatine-key {
             display: inline-block;
@@ -436,6 +445,7 @@
             {{ _("Tap a point to see your measurements from that time.") }}
             <span class="text-nowrap">◆ {{ _("measurements logged that day") }}</span>
             <span class="text-nowrap"><span class="wd-creatine-key" aria-hidden="true"></span> {{ _("creatine") }}</span>
+            <span class="text-nowrap"><span class="wd-trend-key" aria-hidden="true"></span> {{ _("weekly average trend") }}: <strong id="bodyTrend"></strong></span>
         </p>
 
 
