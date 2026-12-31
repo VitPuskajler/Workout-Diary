@@ -18,6 +18,9 @@
   .wd-ex-title.wd-hint-warn { color: #6e1f26; text-shadow: 0 0 10px rgba(220, 53, 69, .22); }
   .wd-hint-text { text-align: center; margin: -.1rem 1.5rem .4rem; font-size: .95rem; color: #6c757d; }
   .wd-hint-text span { cursor: pointer; }
+  .wd-hint-example { margin: 0 0 1rem; padding: .5rem .25rem .1rem; border-radius: .75rem; border: 1px solid var(--bs-border-color); background: #fff; pointer-events: none; }
+  .wd-hint-example .wd-ex-title { font-size: 1.6rem; margin: 0 0 .25rem; text-align: center; }
+  .wd-hint-example .wd-hint-text { margin-left: .5rem; margin-right: .5rem; }
   .wd-hint-done { border: 0; background: none; font-weight: 700; padding: 0 .4rem; }
   .wd-hint-text.wd-hint-tip .wd-hint-done { color: #1f3f6e; }
   .wd-hint-text.wd-hint-warn .wd-hint-done { color: #6e1f26; }
@@ -36,7 +39,13 @@
 <div class="wd-hint-sheet" id="wdHintConfirm" hidden>
   <div class="wd-hint-box" role="dialog" aria-modal="true" aria-labelledby="wdHintConfirmTitle">
     <div class="fw-semibold mb-1" id="wdHintConfirmTitle">{{ _("Switch to hints?") }}</div>
-    <p class="text-secondary mb-3">{{ _("What you write here is saved as a hint for this exercise's next workout, not as a note to the set.") }}</p>
+    <p class="text-secondary mb-2">{{ _("What you write here is saved as a hint for this exercise's next workout, not as a note to the set.") }}</p>
+    {# a cut-out of the page as it will look: the name, the hint under it (the
+       same classes as the real ones, so it cannot drift from them) #}
+    <div class="wd-hint-example" aria-hidden="true">
+      <h1 class="wd-ex-title wd-hint-tip">{{ exercise_label("Pull-Up") }}</h1>
+      <p class="wd-hint-text wd-hint-tip"><span>{{ _("pull the shoulder blades down first") }}</span></p>
+    </div>
     <div class="d-flex gap-2">
       <button type="button" class="btn btn-outline-secondary flex-fill" id="wdHintConfirmNo">{{ _("Cancel") }}</button>
       <button type="button" class="btn btn-success flex-fill" id="wdHintConfirmYes">{{ _("Switch") }}</button>
