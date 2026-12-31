@@ -6,7 +6,7 @@
    In Hint mode the new set's note field loses its name, so it is not sent with
    the set; what is in it is saved as the exercise's tip when the field is
    left (or Enter). The tip then stands under the exercise's name, in blue,
-   with a tick to take it off. Tapping its text edits it.
+   Tapping its text edits it; emptying the field takes it off.
    The hint is open by default - it is there to be seen before the first set -
    and a tap on the exercise's name rolls it up (it stays rolled up for that
    exercise through the page's swaps, until another exercise or a reload).
@@ -14,16 +14,14 @@
 <style>
   /* A tap on the name rolls the hint up and down. */
   .wd-ex-title.wd-hint-tip, .wd-ex-title.wd-hint-warn { cursor: pointer; }
-  .wd-ex-title.wd-hint-tip { color: #1f3f6e; text-shadow: 0 0 10px rgba(13, 110, 253, .22); }
-  .wd-ex-title.wd-hint-warn { color: #6e1f26; text-shadow: 0 0 10px rgba(220, 53, 69, .22); }
+  /* a name with a hint: black like the others, but with a soft glow */
+  .wd-ex-title.wd-hint-tip { text-shadow: 0 0 12px rgba(13, 110, 253, .4); }
+  .wd-ex-title.wd-hint-warn { text-shadow: 0 0 12px rgba(220, 53, 69, .4); }
   .wd-hint-text { text-align: center; margin: -.1rem 1.5rem .4rem; font-size: .95rem; color: #6c757d; }
-  .wd-hint-text span { cursor: pointer; }
+  .wd-hint-text span { cursor: pointer; font-style: italic; }
   .wd-hint-example { margin: 0 0 1rem; padding: .5rem .25rem .1rem; border-radius: .75rem; border: 1px solid var(--bs-border-color); background: #fff; pointer-events: none; }
   .wd-hint-example .wd-ex-title { font-size: 1.6rem; margin: 0 0 .25rem; text-align: center; }
   .wd-hint-example .wd-hint-text { margin-left: .5rem; margin-right: .5rem; }
-  .wd-hint-done { border: 0; background: none; font-weight: 700; padding: 0 .4rem; }
-  .wd-hint-text.wd-hint-tip .wd-hint-done { color: #1f3f6e; }
-  .wd-hint-text.wd-hint-warn .wd-hint-done { color: #6e1f26; }
   /* The header's switch: the small arrows say it can be turned over. */
   #wdNoteToggle .wd-swap { font-size: .8em; opacity: .55; margin-left: .15em; }
   #wdNoteToggle[data-mode="hint"] { color: #0d6efd !important; }
@@ -147,11 +145,6 @@
       } else if (e.target.closest("#wdNoteToggle")) {
         if (inHintMode()) leaveHint();
         else if (field()) askSwitch();
-      } else if (e.target.closest(".wd-hint-done")) {
-        var exercise = p.title.dataset.exercise;
-        show(null);
-        if (inHintMode()) { var f = field(); f.value = ""; f.dataset.wdSaved = ""; }
-        send({ exercise: exercise, done: true });
       } else if (e.target.closest("#wdHintText span")) {
         if (!inHintMode()) enterHint();
         else field().focus();

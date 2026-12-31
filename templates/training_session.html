@@ -259,8 +259,7 @@
     {# The tip for the next workout, under the name: written in the Note column
        (its header switches to Tip) - see partials/_exercise_hint.html. #}
     <p class="wd-hint-text{% if hint %} wd-hint-{{ hint.kind }}{% endif %}" id="wdHintText"{% if not hint %} hidden{% endif %}>
-      <span>{{ hint.text if hint }}</span><button type="button" class="wd-hint-done"
-        aria-label="{{ _("Done - take it off") }}">&#10003;</button></p>
+      <span>{{ hint.text if hint }}</span></p>
   </div>
 
   {# Under the name: History, and at the right edge - for a level of a
