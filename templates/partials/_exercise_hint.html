@@ -7,8 +7,13 @@
    the set; what is in it is saved as the exercise's tip when the field is
    left (or Enter). The tip then stands under the exercise's name, in blue,
    with a tick to take it off. Tapping its text edits it.
+   The hint is open by default - it is there to be seen before the first set -
+   and a tap on the exercise's name rolls it up (it stays rolled up for that
+   exercise through the page's swaps, until another exercise or a reload).
    Everything is found on each tap, not held: #wd-live is swapped. #}
 <style>
+  /* A tap on the name rolls the hint up and down. */
+  .wd-ex-title.wd-hint-tip, .wd-ex-title.wd-hint-warn { cursor: pointer; }
   .wd-ex-title.wd-hint-tip { color: #1f3f6e; text-shadow: 0 0 10px rgba(13, 110, 253, .22); }
   .wd-ex-title.wd-hint-warn { color: #6e1f26; text-shadow: 0 0 10px rgba(220, 53, 69, .22); }
   .wd-hint-text { text-align: center; margin: -.1rem 1.5rem .4rem; font-size: .95rem; color: #6c757d; }
@@ -43,6 +48,7 @@
   (function () {
     var URL = {{ url_for("save_exercise_hint")|tojson }};
     var confirmBox = document.getElementById("wdHintConfirm");
+    var rolledUp = null;   // the exercise whose hint the user rolled up
 
     function parts() {
       return { title: document.getElementById("wdExTitle"), text: document.getElementById("wdHintText"),
@@ -69,7 +75,8 @@
         p.text.classList.add("wd-hint-" + hint.kind);
         p.text.querySelector("span").textContent = hint.text;
       }
-      p.text.hidden = !hint;
+      if (hint) rolledUp = null;   // a new or changed hint is shown
+      p.text.hidden = !hint || rolledUp === p.title.dataset.exercise;
     }
     function currentText() {
       var p = parts();
@@ -121,7 +128,12 @@
 
     document.addEventListener("click", function (e) {
       var p = parts();
-      if (e.target.closest("#wdNoteToggle")) {
+      if (e.target.closest("#wdExTitle")) {
+        if (p.text && p.title.dataset.exercise && p.text.querySelector("span").textContent) {
+          p.text.hidden = !p.text.hidden;
+          rolledUp = p.text.hidden ? p.title.dataset.exercise : null;
+        }
+      } else if (e.target.closest("#wdNoteToggle")) {
         if (inHintMode()) leaveHint();
         else if (field()) askSwitch();
       } else if (e.target.closest(".wd-hint-done")) {
@@ -133,6 +145,12 @@
         if (!inHintMode()) enterHint();
         else field().focus();
       }
+    });
+    // The page swapped (a set was logged): the hint comes back drawn open -
+    // roll it up again if the user had.
+    document.addEventListener("wd-swapped", function () {
+      var p = parts();
+      if (p.text && p.title && rolledUp && rolledUp === p.title.dataset.exercise) p.text.hidden = true;
     });
     document.getElementById("wdHintConfirmNo").addEventListener("click", closeAsk);
     document.getElementById("wdHintConfirmYes").addEventListener("click", function () {
