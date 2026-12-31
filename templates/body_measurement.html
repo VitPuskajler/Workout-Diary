@@ -208,24 +208,23 @@
             color: #fff;
         }
 
-        /* The weekly-average trend line (bodyChart.js, amber). */
-        .wd-trend-key {
-            display: inline-block;
-            width: 18px;
-            height: 3px;
-            border-radius: 2px;
-            background: #fd7e14;
-            vertical-align: middle;
+        /* The legend under the chart: a small drawing of each mark, then its name. */
+        .wd-legend {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: .35rem 1rem;
+            max-width: 420px;
+            margin-left: auto;
+            margin-right: auto;
         }
-        /* Creatine days: the green strip along the bottom of the chart. */
-        .wd-creatine-key {
-            display: inline-block;
-            width: 14px;
-            height: 6px;
-            border-radius: 2px;
-            background: #20c997;
-            vertical-align: middle;
-        }
+        .wd-legend li { display: flex; align-items: center; gap: .5rem; }
+        /* A 22px slot; the mark itself is drawn inside it. */
+        .wd-key { flex: 0 0 22px; width: 22px; height: 12px; position: relative; }
+        .wd-key::before { content: ""; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+        .wd-key-weight::before { width: 10px; height: 10px; border-radius: 50%; background: #0d6efd; }
+        .wd-key-measure::before { width: 9px; height: 9px; background: #198754; transform: translate(-50%, -50%) rotate(45deg); }
+        .wd-key-creatine::before { width: 20px; height: 6px; border-radius: 2px; background: #20c997; }
+        .wd-key-trend::before { width: 20px; height: 3px; border-radius: 2px; background: #fd7e14; }
 
         /* Measurements: the anatomy figure with a bubble per body part on
            each side, a line from each to its spot (bodyChart.js places them). */
@@ -441,12 +440,15 @@
             <canvas id="bodyChart" aria-label="{{ _("Body weight") }}" role="img"></canvas>
             <p id="bodyChartEmpty" class="position-absolute top-50 start-50 translate-middle text-center text-body-secondary d-none mb-0"></p>
         </div>
-        <p class="small text-body-secondary text-center mt-2 mb-4">
-            {{ _("Tap a point to see your measurements from that time.") }}
-            <span class="text-nowrap">◆ {{ _("measurements logged that day") }}</span>
-            <span class="text-nowrap"><span class="wd-creatine-key" aria-hidden="true"></span> {{ _("creatine") }}</span>
-            <span><span class="wd-trend-key" aria-hidden="true"></span> {{ _("weekly average trend") }}: <strong id="bodyTrend"></strong></span>
-        </p>
+        {# The legend: one key per thing the chart draws, then what the trend says. #}
+        <ul class="wd-legend list-unstyled small text-body-secondary mt-2 mb-1" aria-label="{{ _("Legend") }}">
+            <li><span class="wd-key wd-key-weight" aria-hidden="true"></span>{{ _("Body weight") }}</li>
+            <li><span class="wd-key wd-key-measure" aria-hidden="true"></span>{{ _("measurements logged that day") }}</li>
+            <li><span class="wd-key wd-key-creatine" aria-hidden="true"></span>{{ _("creatine") }}</li>
+            <li><span class="wd-key wd-key-trend" aria-hidden="true"></span>{{ _("weekly average trend") }}</li>
+        </ul>
+        <p class="text-center mb-1"><strong id="bodyTrend"></strong></p>
+        <p class="small text-body-secondary text-center mb-4">{{ _("Tap a point to see your measurements from that time.") }}</p>
 
 
         <div id="latestMeasurements"></div>
