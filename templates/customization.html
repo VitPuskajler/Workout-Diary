@@ -237,8 +237,7 @@
                 <div class="collapse" id="timingInfo">
                     <div class="wd-info-panel small mb-3">
                         <p><strong>{{ _("Stopwatch") }}</strong> &mdash; {{ _("a simple bar at the bottom of Training Session and Intuitive Training: Start, the rest since your last set (green within the prescribed pause, red over it), ⟳ new lap for warm-up sets you do not log, ⏻ to finish.") }}</p>
-                        <p><strong>{{ _("Superset button (SSet)") }}</strong> &mdash; {{ _("tap SSet and pair the exercises you do back to back (3 or more: a combo set). Until the workout ends their sets are linked by themselves, each showing \"SS\" and the other exercise.") }}</p>
-                        <p class="mb-0"><strong>{{ _("Time between sets") }}</strong> &mdash; {{ _('"+2:35" under each logged set: the time since the one before.') }}</p>
+                        <p class="mb-0"><strong>{{ _("Superset button (SSet)") }}</strong> &mdash; {{ _("tap SSet and pair the exercises you do back to back (3 or more: a combo set). Until the workout ends their sets are linked by themselves, each showing \"SS\" and the other exercise.") }}</p>
                     </div>
                 </div>
 
@@ -257,13 +256,6 @@
                         {{ 'disabled' if not current_user.show_stopwatch }}>
                     <label class="form-check-label" for="stopwatchAdvanced">{{ _("Superset button (SSet)") }}</label>
                     <div class="form-text">{{ _("SSet on the stopwatch pairs exercises into supersets and combo sets.") }}</div>
-                </div>
-
-                <div class="form-check form-switch wd-switch mt-3">
-                    <input class="form-check-input" type="checkbox" role="switch" id="showSetGaps"
-                        name="show_set_gaps" value="1" {{ 'checked' if current_user.show_set_gaps }}>
-                    <label class="form-check-label" for="showSetGaps">{{ _("Time between sets") }}</label>
-                    <div class="form-text">{{ _('"+2:35" under each logged set: the time since the one before.') }}</div>
                 </div>
 
                 <hr class="my-4">

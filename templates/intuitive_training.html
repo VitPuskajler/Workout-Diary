@@ -17,17 +17,7 @@
     integrity="sha384-aFq/bzH65dt+w6FI2ooMVUpc+21e0SRygnTpmBvdBgSdnuTN7QbdgL+OapgHtvPp" crossorigin="anonymous">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@docsearch/css@3">
   <style>
-  /* "+2:35" under a logged set's note: time since the set before it
-     (Customization on /profile). Small and grey - a glance, not a column. */
-  .wd-set-gap {
-    font-size: .7rem;
-    line-height: 1;
-    margin-top: 3px;
-    white-space: nowrap;
-    color: var(--bs-secondary-color, #6c757d);
-  }
-
-    /* "SS · Calf Raise" under a set done as a superset (the stopwatch's SSet):
+      /* "SS · Calf Raise" under a set done as a superset (the stopwatch's SSet):
        the exercise it was paired with. Yellow like the SSet button. */
     .wd-ss-tag {
       font-size: .7rem;
@@ -378,7 +368,6 @@
                     <td><textarea rows="1" class="form-control text-center wd-note-logged" data-note autocomplete="off"
                         name="update_notes_{{ set.entry_id }}">{{ set.notes or '' }}</textarea>
                       <input type="hidden" name="note_was_{{ set.entry_id }}" value="{{ set.notes or '' }}">
-                      {% if set_gaps.get(set.entry_id) %}<div class="wd-set-gap" title="{{ _("Since the previous set") }}">{{ set_gaps[set.entry_id] }}</div>{% endif %}
                       </td>
 
 

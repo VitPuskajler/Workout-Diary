@@ -390,12 +390,46 @@
             /* The set table and the exercise table below it: a thin outline and
                round corners (.75rem, rounder than a Bootstrap button's). "separate" so the table itself can clip
                its rows to the radius. */
-            .table-responsive > .table, #exercisePreview {
+            #exercisePreview {
               border-collapse: separate;
               border-spacing: 0;
               border: 1px solid var(--bs-border-color);
               border-radius: .75rem;
               overflow: hidden;
+            }
+            /* The set table: no frame round the table, no lines in the header.
+               The sets done are ONE light grey block (rounded at its top and
+               bottom) - one group of data that belongs together - and the new
+               set is a green rounded row of its own, a little below it. The new
+               row is always the last one, so the last done set is the second
+               from the end. */
+            .table-responsive > .table { border-collapse: separate; border-spacing: 0; }
+            .table-responsive > .table > thead > tr > th { border-bottom: 0; background: none; box-shadow: none; }
+            .table-responsive > .table > tbody > tr > * { border-bottom: 0; vertical-align: middle; }
+            /* a thin line between the sets done */
+            .table-responsive > .table > tbody > tr[data-wd-set]:not(:first-child) > * { border-top: 1px solid var(--bs-border-color); }
+            .table-responsive > .table > tbody > tr[data-wd-set] > * { box-shadow: inset 0 0 0 9999px var(--bs-table-striped-bg); }
+            .table-responsive > .table > tbody > tr[data-wd-set]:first-child > :first-child { border-top-left-radius: .75rem; }
+            .table-responsive > .table > tbody > tr[data-wd-set]:first-child > :last-child { border-top-right-radius: .75rem; }
+            .table-responsive > .table > tbody > tr[data-wd-set]:nth-last-child(2) > :first-child { border-bottom-left-radius: .75rem; }
+            .table-responsive > .table > tbody > tr[data-wd-set]:nth-last-child(2) > :last-child { border-bottom-right-radius: .75rem; }
+            .table-responsive > .table > tbody > tr:not([data-wd-set]) > * { transform: translateY(.5rem); }
+            .table-responsive > .table > tbody > tr:not([data-wd-set]) > :first-child { border-radius: .75rem 0 0 .75rem; }
+            .table-responsive > .table > tbody > tr:not([data-wd-set]) > :last-child { border-radius: 0 .75rem .75rem 0; }
+            /* the swipe-to-delete strip follows the rounded ends of the block */
+            .table-responsive .wd-set-del-strip { border-radius: 0; }
+            .table-responsive tr[data-wd-set]:first-child .wd-set-del-strip { border-top-right-radius: .75rem; }
+            .table-responsive tr[data-wd-set]:nth-last-child(2) .wd-set-del-strip { border-bottom-right-radius: .75rem; }
+            /* The History dropdown: no frame round it - just the blue table, with
+               rounded corners, and a little room before the set table. */
+            #collapseExample .card { border: 0; background: transparent; }
+            #collapseExample .card-body { padding: 0 .75rem .75rem; }
+            #collapseExample .table {
+              border-collapse: separate;
+              border-spacing: 0;
+              border-radius: .75rem;
+              overflow: hidden;
+              margin-bottom: 0;
             }
             /* A set done with a band: the band's kg in the Kg column,
                in the band's colour so it is not read as a weight. */
@@ -413,15 +447,6 @@
               white-space: nowrap;
               color: #b38600;
               font-weight: 600;
-            }
-            /* "+2:35" under a logged set's note: time since the set before it
-               (Customization on /profile). Small and grey - a glance, not a column. */
-            .wd-set-gap {
-              font-size: .7rem;
-              line-height: 1;
-              margin-top: 3px;
-              white-space: nowrap;
-              color: var(--bs-secondary-color, #6c757d);
             }
 
             /* the default .form-control side padding eats 24px of a 58px cell */
@@ -494,7 +519,6 @@
                   <td><textarea rows="1" class="form-control text-center wd-note-logged" data-note autocomplete="off"
                       name="update_notes_{{ set.entry_id }}">{{ set.notes or '' }}</textarea>
                     <input type="hidden" name="note_was_{{ set.entry_id }}" value="{{ set.notes or '' }}">
-                    {% if set_gaps.get(set.entry_id) %}<div class="wd-set-gap" title="{{ _("Since the previous set") }}">{{ set_gaps[set.entry_id] }}</div>{% endif %}
                     </td>
 
 

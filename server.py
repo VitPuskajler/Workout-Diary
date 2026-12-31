@@ -923,7 +923,6 @@ def _training_session_page(method):
         chosen_exercise=chosen_exercise,
         levels=levels,
         sets_for_jinja=sets_for_jinja,
-        set_gaps=db_operations.set_gaps(sets_for_jinja) if current_user.show_set_gaps else {},
         preview=preview,
         placeholders=exercise_placeholders,
         last_exercise =last_exercise,
@@ -1678,7 +1677,7 @@ def change_password():
 
 
 # The switches on /customization -> Users columns.
-CUSTOMIZATION_SWITCHES = ("show_session_icons", "show_session_names", "animate_session_icons", "show_stopwatch", "show_set_gaps",
+CUSTOMIZATION_SWITCHES = ("show_session_icons", "show_session_names", "animate_session_icons", "show_stopwatch",
                           "translate_exercises", "show_plan_icons", "focus_mode", "stopwatch_advanced", "right_handed")
 
 # The switches that also sit on another page (Create Workout) and are saved
@@ -1689,7 +1688,7 @@ SINGLE_SWITCHES = ("translate_exercises", "show_plan_icons")
 @app.route("/customization")
 @login_required
 def customization():
-    """How the app looks for this account: icons, stopwatch, set gaps."""
+    """How the app looks for this account: icons, stopwatch."""
     return render_template("customization.html")
 
 
@@ -2771,7 +2770,6 @@ def intuitive_training():
         saved_exercises = saved_exercises,
         selected_exercise = selected_exercise,
         sets_for_jinja = sets_for_jinja,
-        set_gaps=db_operations.set_gaps(sets_for_jinja) if current_user.show_set_gaps else {},
         placeholders= exercise_placeholders,
         preview = last_day,
         current_exercise_name = exercise_name_for_last_sets,
