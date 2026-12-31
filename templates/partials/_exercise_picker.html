@@ -158,7 +158,7 @@
     function load() {
       if (!loading) {
         list.textContent = LOADING;
-        loading = fetch("{{ url_for('exercise_catalog') }}", { credentials: "same-origin" })
+        loading = fetch("{{ url_for('exercise_catalog', popular=1) }}", { credentials: "same-origin" })
           .then((response) => response.json())
           .then(function (data) { build(data); filter(); })
           .catch(function () { loading = null; list.textContent = ""; });

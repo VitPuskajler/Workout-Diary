@@ -4493,6 +4493,34 @@ class WorkoutManagement:
     # offer hover/tap tooltips, which is the whole point of the rebuild, so
     # this now just hands the raw points to the browser and lets Chart.js
     # (statistics.html) do the drawing and label-collision logic.
+    # A user with fewer logged sets than this has no habits worth sorting by.
+    POPULARITY_MIN_SETS = 60
+    # Whose habits stand in until then.
+    POPULARITY_SEED_USERS = ("Vito", "Piki")
+
+    def exercise_popularity(self):
+        """{exercise name: times logged}, the order of the "Choose exercise"
+        list on Intuitive Training - most used first. The user's own sets once
+        they have POPULARITY_MIN_SETS of them; before that the combined sets
+        of POPULARITY_SEED_USERS, so a new user starts on sensible favourites."""
+        def counts(user_ids):
+            rows = (
+                db.session.query(Exercise.exercise_name, func.count(ExerciseEntries.entry_id))
+                .join(ExerciseEntries, ExerciseEntries.exercise_id == Exercise.exercise_id)
+                .join(Sessions, Sessions.session_id == ExerciseEntries.session_id)
+                .filter(Sessions.user_id.in_(user_ids))
+                .group_by(Exercise.exercise_name)
+                .all()
+            )
+            return {name: n for name, n in rows}
+
+        own = counts([self.current_user_id_db()])
+        if sum(own.values()) >= self.POPULARITY_MIN_SETS:
+            return own
+        seed_ids = [u for (u,) in db.session.query(Users.user_id)
+                    .filter(Users.username.in_(self.POPULARITY_SEED_USERS)).all()]
+        return counts(seed_ids) if seed_ids else own
+
     def exercise_progress_chart_data(self, exercises_data, period_label=None, is_bodyweight=False):
         # Read the id off the data, not off a leaked loop variable.
         exercise_name = self.find_exercise_name_db(exercises_data[0][0])[0]

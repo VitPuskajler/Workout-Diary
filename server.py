@@ -548,9 +548,14 @@ def exercise_catalog():
     # A level of a progression ladder carries its ladder ("ladder": {id,
     # ladder_label, index, levels, label, goal_sets, goal_value}); the window
     # shows the ladder as one row that opens to its levels.
+    # ?popular=1 (Intuitive Training's window): "uses" says how much the user
+    # (or, for a newcomer, the usual favourites) log each exercise, and the
+    # list comes most used first, the rest alphabetical.
+    uses = db_operations.exercise_popularity() if request.args.get("popular") else {}
     items = sorted(({"name": name, "label": labels.get(name, name), "group": group,
+                     **({"uses": uses[name]} if name in uses else {}),
                      **({"ladder": ladder[name]} if name in ladder else {})} for name, group in rows),
-                   key=lambda item: fold_text(item["label"]))
+                   key=lambda item: (-item.get("uses", 0), fold_text(item["label"])))
     return jsonify({
         "items": items,
         "groups": sorted(([key, groups.get(key, key.replace("_", " ").capitalize())]

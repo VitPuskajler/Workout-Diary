@@ -566,6 +566,46 @@
           {% endif %}
           {% endif %}
 
+          {# "Are you sure?" before an exercise leaves today's list. #}
+          <div class="modal fade" id="wdDeleteExercise" tabindex="-1" aria-hidden="true" aria-labelledby="wdDeleteExerciseTitle">
+            <div class="modal-dialog modal-dialog-centered modal-sm">
+              <div class="modal-content">
+                <div class="modal-header border-0 pb-0">
+                  <p class="modal-title mb-0" id="wdDeleteExerciseTitle">{{ _("Are you sure you want to delete this exercise?") }}</p>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _("Close") }}"></button>
+                </div>
+                <div class="modal-body text-center pt-3">
+                  <div class="fw-bold mb-2" id="wdDeleteExerciseName"></div>
+                  <div class="small text-body-secondary">{{ _("Sets already logged are kept in Training Progress.") }}</div>
+                </div>
+                <div class="modal-footer border-0 pt-0 justify-content-center">
+                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ _("Cancel") }}</button>
+                  <button type="button" class="btn btn-danger" id="wdDeleteExerciseOk">{{ _("Delete") }}</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <script>
+            document.addEventListener("click", function (e) {
+              var del = e.target.closest && e.target.closest(".wd-swipe-del");
+              if (!del || !del.form || del.form.id !== "removeExerciseForm") return;
+              e.preventDefault();
+              e.stopImmediatePropagation();
+              var row = del.closest("tr");
+              var label = row && row.querySelector(".wd-ex-name, button[name=chosen_exercise]");
+              document.getElementById("wdDeleteExerciseName").textContent =
+                (label && label.textContent.trim()) || del.value;
+              var ok = document.getElementById("wdDeleteExerciseOk");
+              ok.onclick = function () {
+                var form = del.form;
+                var input = document.createElement("input");
+                input.type = "hidden"; input.name = "exercise_name"; input.value = del.value;
+                form.appendChild(input);
+                form.submit();
+              };
+              bootstrap.Modal.getOrCreateInstance(document.getElementById("wdDeleteExercise")).show();
+            }, true);
+          </script>
           {% include "partials/_plan_table_style.html" %}
           {% if exercises_overview %}{% include "partials/_plan_reorder.html" %}{% endif %}
           {% if today_session %}{% with picker_part="window" %}{% include "partials/_exercise_picker.html" %}{% endwith %}{% endif %}
