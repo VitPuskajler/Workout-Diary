@@ -755,7 +755,7 @@
                     {% if not row_named %}title="{{ exercise_label(row.exercise) }}" aria-label="{{ exercise_label(row.exercise) }}"{% endif %}
                     class="btn p-0 border-0 shadow-none w-100 {% if row.done is not none %}text-success-emphasis{% endif %}">
                     {% if row_icon|trim and not icon_col %}<span class="wd-plan-icon">{{ row_icon }}</span>{% endif %}
-                    {% if row_named %}<span class="wd-ex-name">{{ exercise_label(row.exercise) }}</span>{% endif %}
+                    {% if row_named %}<span class="wd-ex-name{% if row.exercise == chosen_exercise %} fw-bold{% endif %}">{{ exercise_label(row.exercise) }}</span>{% endif %}
                   </button>
                   <span class="wd-drag-handle" role="button" tabindex="-1"
                     aria-label="{{ _("Drag to reorder") }}" title="{{ _("Drag to reorder") }}">
