@@ -734,6 +734,12 @@ def _training_session_page(method):
         workouts_id_name[i] = workout_names[i]
 
     chosen_day = session.get("chosen_day")
+    # /progress keeps its "Custom Workouts" choice in the same session key
+    # (CUSTOM_WORKOUTS_OPTION, not a day of any plan): not a day here - the
+    # day is picked again below, as when none was chosen.
+    if chosen_day == CUSTOM_WORKOUTS_OPTION:
+        session.pop("chosen_day", None)
+        chosen_day = None
     chosen_exercise = session.get("chosen_exercise")
 
     load_workout_day = request.args.get("training_day")
