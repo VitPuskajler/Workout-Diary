@@ -84,6 +84,14 @@
       // Closed, it keeps the placeholder grey of those, as it always looked.
       SEL + ".wd-note-logged:not(.wd-note-open){color:var(--bs-secondary-color)}" +
       SEL + ".wd-note-open{position:absolute;z-index:3;background:#fff;border:" + EDGE + "}" +
+      // Open: exactly two lines of text in the box (2 x the 1.3 line-height,
+      // plus the field's own padding and border) - not one and a half, which
+      // showed a cut-off second line and made the field jump while typing.
+      SEL + ".wd-note-open{height:calc(2.6em + .75rem + 2px);padding-top:.375rem;padding-bottom:.375rem}" +
+      // Closed: the text is drawn by .wd-note-view (cut at a whole word, then
+      // "...") - the field itself stays the tap target, with its text hidden.
+      SEL + "[data-wd-view]:not(.wd-note-open){-webkit-text-fill-color:transparent}" +
+      SEL + "[data-wd-view]:not(.wd-note-open)::placeholder{-webkit-text-fill-color:transparent}" +
       "td.wd-note-open{position:relative}";
     document.head.appendChild(css);
   }
@@ -109,6 +117,77 @@
     // keyboard would stay up and the field would stay focused right through
     // its own collapse.
     closing.blur();
+    render(closing);
+  }
+
+
+  // ---- the closed field's text: whole words, then "..." ------------------
+  // A textarea cannot show "..." where its text is cut, so while it is closed
+  // the text is drawn by a div laid over it (pointer-events: none - the tap
+  // still lands on the field). The div holds as many whole words as fit the
+  // field's width, then "...". Redrawn whenever the field may have changed.
+  var canvas = document.createElement("canvas").getContext("2d");
+
+  function fitted(text, font, avail) {
+    canvas.font = font;
+    var width = function (t) { return canvas.measureText(t).width; };
+    if (width(text) <= avail) { return text; }
+    var words = text.split(" "), out = "";
+    for (var i = 0; i < words.length; i++) {
+      var next = out ? out + " " + words[i] : words[i];
+      if (width(next + "...") > avail) { break; }
+      out = next;
+    }
+    if (out) { return out + "..."; }
+    // not even one whole word fits: cut it by letters
+    var cut = words[0];
+    while (cut.length > 1 && width(cut + "...") > avail) { cut = cut.slice(0, -1); }
+    return cut + "...";
+  }
+
+  function render(f) {
+    var td = f.closest && f.closest("td");
+    if (!td) { return; }
+    var v = f._wdView;
+    if (!v) {
+      v = document.createElement("div");
+      v.className = "wd-note-view";
+      v.setAttribute("aria-hidden", "true");
+      if (getComputedStyle(td).position === "static") { td.style.position = "relative"; }
+      td.appendChild(v);
+      f._wdView = v;
+      f.setAttribute("data-wd-view", "");
+    }
+    var box = f.getBoundingClientRect();
+    if (f.classList.contains("wd-note-open") || !box.width) { v.style.display = "none"; return; }
+    var cell = td.getBoundingClientRect(), cs = getComputedStyle(f);
+    var empty = !f.value;
+    var text = (empty ? (f.getAttribute("placeholder") || "") : f.value).replace(/\s+/g, " ").trim();
+    var padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
+    var avail = box.width - padL - padR - 2;
+    var font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+    var st = v.style;
+    st.cssText = "position:absolute;pointer-events:none;overflow:hidden;white-space:nowrap;box-sizing:border-box;z-index:1;" +
+      "left:" + (box.left - cell.left) + "px;top:" + (box.top - cell.top) + "px;" +
+      "width:" + box.width + "px;height:" + box.height + "px;" +
+      "padding:0 " + padR + "px 0 " + padL + "px;text-align:" + cs.textAlign + ";" +
+      // the font shorthand resets line-height, so it comes last
+      "font:" + font + ";line-height:" + box.height + "px;" +
+      "color:" + (empty ? getComputedStyle(f, "::placeholder").color : cs.color) + ";";
+    v.textContent = fitted(text, font, avail);
+  }
+
+  function renderAll() {
+    var all = document.querySelectorAll(SEL);
+    for (var i = 0; i < all.length; i++) { render(all[i]); }
+  }
+  window.wdNoteRender = render;   // for code that sets a field's value itself
+
+  var scanQueued = false;
+  function scan() {
+    if (scanQueued) { return; }
+    scanQueued = true;
+    requestAnimationFrame(function () { scanQueued = false; renderAll(); });
   }
 
   function open(input) {
@@ -128,7 +207,8 @@
 
     td.classList.add("wd-note-open");
     input.classList.add("wd-note-open");
-    input.style.top = (box.top - cell.top) + "px";
+    // The open field is taller than the closed one (two lines): centred on it.
+    input.style.top = (box.top - cell.top + (box.height - input.offsetHeight) / 2) + "px";
     input.style.left = (first.left - cell.left + pad) + "px";
     input.style.width = (box.right - first.left - pad) + "px";
 
@@ -179,6 +259,15 @@
     // The open field is placed in pixels over its row - turning the phone
     // changes the row, so it closes rather than sit in the wrong place.
     window.addEventListener("orientationchange", close);
+
+    // Fields arrive with every swap of the page; widths change with the
+    // window and once the fonts are in.
+    renderAll();
+    new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("resize", scan);
+    window.addEventListener("load", scan);
+    document.addEventListener("wd-swapped", scan);
+    if (document.fonts && document.fonts.ready) { document.fonts.ready.then(scan); }
 
     // Enter must make a newline while typing a note, not reach the page's
     // Enter-triggers-Confirm binding (bound on document, see

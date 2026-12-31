@@ -1,0 +1,33 @@
+{# "The Thinker": a stick figure on a block, chin on its fist, elbow on its
+   knee, looking right - towards "Exercise" - with an orange question mark
+   over its head: "what do I do?". The head of the exercise table's icon
+   column; the icons under it are the answers. Same drawing style and colours
+   as static/icons/exercises (#212529 figure, #9aa3ad block, #fd7e14 accent).
+   It fidgets a little: the head and fist nod, the question mark floats and
+   the dot blinks - not for people who asked their device for less motion. #}
+<style>
+  .wd-think-head { transform-origin: 41px 45px; animation: wd-think-nod 4s ease-in-out infinite; }
+  .wd-think-q { animation: wd-think-float 3s ease-in-out infinite; }
+  .wd-think-dot { animation: wd-think-blink 3s ease-in-out infinite; }
+  @keyframes wd-think-nod { 0%, 100% { transform: rotate(0); } 40%, 60% { transform: rotate(5deg); } }
+  @keyframes wd-think-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+  @keyframes wd-think-blink { 0%, 60%, 100% { opacity: 1; } 75%, 88% { opacity: .2; } }
+  @media (prefers-reduced-motion: reduce) {
+    .wd-think-head, .wd-think-q, .wd-think-dot { animation: none; }
+  }
+</style>
+<svg class="wd-head-icon" width="28" height="28" viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+<polyline points="11,54 33,54" stroke="#9aa3ad" stroke-width="5"/>
+<g class="wd-think-q">
+<path d="M46 9 C46 3 55 3 55 9 C55 12.5 50.5 12.5 50.5 16" stroke="#fd7e14" stroke-width="3.4"/>
+<circle class="wd-think-dot" cx="50.5" cy="20.5" r="2" fill="#fd7e14"/>
+</g>
+<polyline points="20,47 29,30" stroke="#212529" stroke-width="5"/>
+<polyline points="20,47 43,47 43,60" stroke="#212529" stroke-width="5"/>
+<polyline points="29,30 33,23" stroke="#212529" stroke-width="4.4"/>
+<polyline points="29,31 41,45" stroke="#212529" stroke-width="4.4"/>
+<g class="wd-think-head">
+<polyline points="41,45 37,27" stroke="#212529" stroke-width="4.4"/>
+<circle cx="34" cy="19" r="5.8" fill="#212529"/>
+</g>
+</svg>

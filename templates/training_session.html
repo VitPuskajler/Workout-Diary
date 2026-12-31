@@ -387,6 +387,16 @@
             }
 
             .table-responsive th { width: 25%; }
+            /* The set table and the exercise table below it: a thin outline and
+               round corners (.75rem, rounder than a Bootstrap button's). "separate" so the table itself can clip
+               its rows to the radius. */
+            .table-responsive > .table, #exercisePreview {
+              border-collapse: separate;
+              border-spacing: 0;
+              border: 1px solid var(--bs-border-color);
+              border-radius: .75rem;
+              overflow: hidden;
+            }
             /* A set done with a band: the band's kg in the Kg column,
                in the band's colour so it is not read as a weight. */
             .wd-band-input::placeholder,
@@ -700,7 +710,7 @@
           <table class="table table-striped text-center mb-2{% if not show_names %} wd-no-names{% endif %}" id="exercisePreview">
             <thead class="table-striped ">
               <tr>
-                {% if icon_col %}<th style="width: 12%" aria-hidden="true"></th>{% endif %}
+                {% if icon_col %}<th style="width: 12%" aria-hidden="true" class="wd-icon-cell ">{% include "partials/_thinking_icon.html" %}</th>{% endif %}
                 {# Names off leaves only a 28px icon in the Exercise column, so
                    the two columns split the row in half instead of 80/20. #}
                 <th style="width: {{ '68%' if icon_col else ('80%' if show_names else '50%') }}" class="wd-ex-col">{{ _("Exercise") }}</th>
@@ -713,7 +723,7 @@
                  to show keeps its name anyway, so it is never blank. #}
               {% set row_icon = icon_picture(row.exercise) if show_icons else "" %}
               {% set row_named = show_names or not (row_icon|trim) %}
-              <tr class="{% if row.done is not none %}table-success{% endif %}" {% if row.id %}data-we-id="{{ row.id }}"{% endif %}>
+              <tr class="{% if row.done is not none %}table-success{% endif %}" {% if row.id %}data-we-id="{{ row.id }}"{% endif %} data-wd-left="{{ row.sets if row.sets is not none else '' }}">
                 {% if icon_col %}<td class="wd-icon-cell"><span class="wd-plan-icon">{{ row_icon }}</span></td>{% endif %}
                 <td class="wd-ex-col">
                   <div class="wd-ex-cell">
@@ -770,6 +780,8 @@
               margin: 0 auto;
             }
             #exercisePreview .wd-icon-cell { padding-left: .25rem; padding-right: 0; }
+            /* the header's icon sits on the same centre line as the icons under it */
+            #exercisePreview .wd-head-icon { display: block; margin: 0 auto; width: 34px; height: 34px; }
 
             /* the whole row is a target for switching exercise, not just the name */
             #exercisePreview tbody tr { cursor: pointer; }
@@ -1616,6 +1628,32 @@
         if (at < 0) return;               // not in the table: as the server drew it
         var prev = at > 0 ? names[at - 1] : null;
         var next = at + 1 < names.length ? names[at + 1] : null;
+        // On an exercise of an SSet / Combo group the arrows go round that
+        // group alone (each group its own circle) - until the whole group is
+        // done: every one of its exercises with no prescribed sets left
+        // (data-wd-left, Training Session only; Intuitive Training has no
+        // prescription, so there the circle stays until another exercise is
+        // tapped in the table). Done, or out of the group: the plan's order.
+        var current = null;
+        Array.prototype.forEach.call(body.rows, function (row) {
+          var b = row.querySelector("button[name=chosen_exercise]");
+          if (b && b.value === nav.dataset.current) current = row;
+        });
+        if (current && current.dataset.wdSs !== undefined) {
+          var members = Array.prototype.filter.call(body.rows, function (row) {
+            var b = row.querySelector("button[name=chosen_exercise]");
+            return row.dataset.wdSs === current.dataset.wdSs && b && data[b.value];
+          });
+          var finished = members.every(function (row) {
+            return row.dataset.wdLeft !== undefined && row.dataset.wdLeft !== "" && Number(row.dataset.wdLeft) === 0;
+          });
+          if (members.length > 1 && !finished) {
+            var nameOf = function (row) { return row.querySelector("button[name=chosen_exercise]").value; };
+            var here = members.indexOf(current);
+            prev = nameOf(members[(here - 1 + members.length) % members.length]);
+            next = nameOf(members[(here + 1) % members.length]);
+          }
+        }
         // Already as it should be (the same exercises): leave the buttons be.
         var oldPrev = nav.querySelector("button[name=previous_day]");
         var oldNext = nav.querySelector("button[name=next_day]");

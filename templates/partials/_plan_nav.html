@@ -111,6 +111,32 @@
         if (at < 0) return;               // not in the table: as the server drew it
         var prev = at > 0 ? names[at - 1] : null;
         var next = at + 1 < names.length ? names[at + 1] : null;
+        // On an exercise of an SSet / Combo group the arrows go round that
+        // group alone (each group its own circle) - until the whole group is
+        // done: every one of its exercises with no prescribed sets left
+        // (data-wd-left, Training Session only; Intuitive Training has no
+        // prescription, so there the circle stays until another exercise is
+        // tapped in the table). Done, or out of the group: the plan's order.
+        var current = null;
+        Array.prototype.forEach.call(body.rows, function (row) {
+          var b = row.querySelector("button[name=chosen_exercise]");
+          if (b && b.value === nav.dataset.current) current = row;
+        });
+        if (current && current.dataset.wdSs !== undefined) {
+          var members = Array.prototype.filter.call(body.rows, function (row) {
+            var b = row.querySelector("button[name=chosen_exercise]");
+            return row.dataset.wdSs === current.dataset.wdSs && b && data[b.value];
+          });
+          var finished = members.every(function (row) {
+            return row.dataset.wdLeft !== undefined && row.dataset.wdLeft !== "" && Number(row.dataset.wdLeft) === 0;
+          });
+          if (members.length > 1 && !finished) {
+            var nameOf = function (row) { return row.querySelector("button[name=chosen_exercise]").value; };
+            var here = members.indexOf(current);
+            prev = nameOf(members[(here - 1 + members.length) % members.length]);
+            next = nameOf(members[(here + 1) % members.length]);
+          }
+        }
         // Already as it should be (the same exercises): leave the buttons be.
         var oldPrev = nav.querySelector("button[name=previous_day]");
         var oldNext = nav.querySelector("button[name=next_day]");

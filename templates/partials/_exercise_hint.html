@@ -98,6 +98,7 @@
       f.setAttribute("placeholder", p.toggle.dataset.hintPlaceholder);
       p.toggle.dataset.mode = "hint";
       setLabel(p.toggle, p.toggle.dataset.hintLabel);
+      if (window.wdNoteRender) window.wdNoteRender(f);
       f.focus();
     }
 
@@ -121,6 +122,7 @@
       delete f.dataset.wdWasNotes;
       p.toggle.dataset.mode = "note";
       setLabel(p.toggle, p.toggle.dataset.noteLabel);
+      if (window.wdNoteRender) window.wdNoteRender(f);
     }
 
     function askSwitch() { confirmBox.hidden = false; }
